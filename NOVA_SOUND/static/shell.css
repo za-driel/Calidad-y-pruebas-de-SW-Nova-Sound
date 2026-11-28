@@ -1,0 +1,28 @@
+/* Capa común: hace que Pruebas, Calidad, Empaque y Embarque usen la misma carcasa que Inicio. */
+body { background-color: #121216; color: #ffffff; padding: 0 !important; display: flex; flex-direction: column; font-family: 'Inter', sans-serif; }
+.dashboard-container { padding-top: 60px; min-height: 100vh; }
+.dashboard-container > main, .dashboard-container > .container { flex: 1; width: 100%; }
+.sub-header { justify-content: space-between; }
+.sub-header .sub-center { color: #c77dff; font-weight: 700; }
+.pf-main, .emp-main, .container { max-width: 1320px; margin: 0 auto; padding: 20px 24px 32px; }
+/* Mismo lenguaje de tarjetas que Inicio: fondo #1c1b22, borde #2d2b35, radio 12px */
+.pf-card, .emp-card, .card, .panel, .filter-card, .table-card, .box, .result-card, .info-card, .kpi, .kpi-card, .stat, .section-card {
+  border-radius: 12px;
+}
+body.light-theme { background-color: #f3f0f8; color: #1c1b22; }
+body.light-theme .pf-main, body.light-theme .emp-main, body.light-theme .container { color: #1c1b22; }
+.chk-label { color: #e0d4f5; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.dashboard-container > .container { max-width: 1320px; }
+
+/* Menú desplegable de cada área (igual al "Menú de Producción") */
+.sub-right { display: flex; align-items: center; gap: 18px; }
+.area-menu { position: relative; }
+.area-menu-toggle { background: #24112e; color: #e9d5ff; border: 1px solid #5a189a; border-radius: 6px; padding: 7px 14px;
+    font-family: inherit; font-weight: 700; font-size: 0.8rem; cursor: pointer; }
+.area-menu-toggle:hover, .area-menu.open .area-menu-toggle { background: #3b1454; color: #fff; }
+.area-menu-content { display: none; position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; z-index: 200;
+    background: #1a0b2e; border: 1px solid #5a189a; border-radius: 8px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.area-menu.open .area-menu-content { display: block; }
+.area-menu-content a { display: block; padding: 9px 12px; border-radius: 6px; color: #e0d4f5; text-decoration: none; font-size: 0.84rem; font-weight: 500; }
+.area-menu-content a:hover { background: #3b1454; color: #fff; }
+.area-menu-content a.active { background: #5a189a; color: #fff; font-weight: 700; }

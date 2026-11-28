@@ -1,0 +1,176 @@
+{% extends "base_calidad.html" %}
+{% set activa = 'trazabilidad' %}
+{% block titulo %}Trazabilidad de la unidad{% endblock %}
+{% block subtitulo %}Trazabilidad{% endblock %}
+{% block ruta %}Trazabilidad de unidad{% endblock %}
+{% block contenido %}
+<style>
+  .split-07 {
+    display: grid;
+    grid-template-columns: 1.85fr 1fr;
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 18px;
+  }
+  .timeline {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+  }
+  .tl-item {
+    display: grid;
+    grid-template-columns: 44px 28px 1fr auto;
+    align-items: start;
+    gap: 10px;
+    position: relative;
+    padding-bottom: 22px;
+  }
+  .tl-item:last-child {
+    padding-bottom: 4px;
+  }
+  .tl-time {
+    font-size: 11px;
+    color: var(--text-secondary);
+    padding-top: 2px;
+  }
+  .tl-node-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    height: 100%;
+  }
+  .tl-circle {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background-color: var(--green-btn);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    z-index: 2;
+    flex-shrink: 0;
+  }
+  .tl-item:not(:last-child) .tl-node-col::after {
+    content: '';
+    position: absolute;
+    top: 20px;
+    bottom: -22px;
+    width: 1px;
+    background-color: #3a3a3a;
+    z-index: 1;
+  }
+  .tl-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f2f2f2;
+  }
+  .tl-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+  .tl-actor {
+    font-size: 11px;
+    color: var(--text-secondary);
+    padding-top: 2px;
+  }
+  .detail-block {
+    margin-top: 13px;
+  }
+  .detail-label {
+    font-size: 11px;
+    color: var(--purple-text);
+    margin-bottom: 2px;
+  }
+  .detail-val {
+    font-size: 12.5px;
+    color: #e5e5e5;
+  }
+  @media (max-width: 850px) {
+    .split-07 { grid-template-columns: 1fr; }
+  }
+</style>
+{% set p = t.pieza %}
+{% set abiertos = t.hallazgos|selectattr('estatus', 'ne', 'Cerrado')|list|length %}
+{% set liberada = p.estado in ('Aprobada', 'Empacada', 'Embarcada') %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Trazabilidad de la unidad</h1>
+    <p class="page-subtitle">Cadena de eventos de la serie, desde ensamble hasta embarque.</p>
+  </div>
+  <a href="{{ url_for('calidad_historial') }}" class="btn btn-dark">← Volver al historial</a>
+</div>
+<div class="unit-strip">
+  <div>
+    <div class="unit-serial">{{ p.numSerie }}</div>
+    <div class="unit-model">{{ p.modelo }} · {{ p.color }}</div>
+  </div>
+  <div class="unit-lot">{{ p.orden }} · {{ p.lote }} · {{ p.linea }}</div>
+  <span class="{{ 'pill-green' if liberada else 'pill-amber' }}">{{ p.estado }}</span>
+</div>
+<div class="split-07">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Cadena de eventos</h2>
+      <span class="card-meta">{{ t.eventos|length }} eventos</span>
+    </div>
+    <div class="timeline">
+      {% for e in t.eventos %}
+      <div class="tl-item">
+        <div class="tl-time">{{ e.fecha.strftime('%d/%m %H:%M') }}</div>
+        <div class="tl-node-col"><span class="tl-circle">{{ '✓' if e.ok else '!' }}</span></div>
+        <div>
+          <div class="tl-title">{{ e.titulo }}</div>
+          <div class="tl-sub">{{ e.detalle }}</div>
+        </div>
+        <div class="tl-actor">{{ e.usuario }}</div>
+      </div>
+      {% else %}<div class="card-meta">Esta unidad aún no tiene eventos registrados.</div>
+      {% endfor %}
+    </div>
+  </div>
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:12px;">Resultado de Calidad</h2>
+      <span class="{{ 'pill-green' if liberada else 'pill-amber' }}">{{ p.estado }}{{ ' · Liberada' if liberada }}</span>
+      <div class="detail-block">
+        <div class="detail-label">Resultado funcional</div>
+        <div class="detail-val">{{ (t.funcional ~ ' de 4 conformes') if t.funcional is not none else 'Sin prueba funcional registrada' }}</div>
+      </div>
+      <div class="detail-block">
+        <div class="detail-label">Inspección completa</div>
+        <div class="detail-val">
+          {% if t.inspeccion %}{{ 'Inspección conforme (7 controles)' if t.inspeccion.resultado == 'Aprobada' else 'Inspección no conforme' }} · {{ abiertos }} hallazgo(s) abierto(s)
+          {% else %}Sin inspección de Calidad registrada{% endif %}
+        </div>
+      </div>
+      {% if t.hallazgos %}
+      <div class="detail-block">
+        <div class="detail-label">Hallazgos</div>
+        {% for h in t.hallazgos %}<div class="detail-val">{{ h.tipo }} · {{ h.gravedad }} · {{ h.estatus }}</div>{% endfor %}
+      </div>
+      {% endif %}
+      {% if p.estado in ('Pruebas Funcionales', 'En retención') %}
+      <div style="margin-top:12px;"><a href="{{ url_for('calidad_verificaciones', serie=p.numSerie) }}" class="btn btn-green">Inspeccionar esta unidad →</a></div>
+      {% endif %}
+    </div>
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:4px;">Caja y envío</h2>
+      <div class="detail-block"><div class="detail-label">Caja</div><div class="detail-val">{{ t.caja or 'No asignada' }}</div></div>
+      <div class="detail-block"><div class="detail-label">Embarque</div><div class="detail-val">{{ t.envio or 'No asignado' }}</div></div>
+      <div class="detail-block"><div class="detail-label">Cliente</div><div class="detail-val">{{ p.cliente }}</div></div>
+    </div>
+  </div>
+</div>
+<div class="banner-purple">
+  <div class="banner-purple-title">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c77dff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <span>{{ 'Registro cerrado · Solo lectura' if t.cerrado else 'Registro abierto' }}</span>
+  </div>
+  <p>El historial se conserva: cada inspección, hallazgo y disposición es un registro nuevo y queda en la Bitácora con su estado anterior y nuevo.</p>
+</div>
+{% endblock %}

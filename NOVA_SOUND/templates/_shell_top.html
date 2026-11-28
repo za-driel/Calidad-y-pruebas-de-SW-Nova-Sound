@@ -1,0 +1,57 @@
+{# Shell común: sidebar desplegable + barra superior (mismo estilo que Inicio).
+   Variables que define cada página antes de incluirlo:
+   nav_titulo, nav_activa (clave de grupo: inicio, produccion, ensamble, pruebas, calidad, empaque, embarque, configuracion),
+   nav_pagina (endpoint activo), nav_menu (texto opcional a la derecha). #}
+{% from '_nav_data.html' import GRUPOS %}
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<aside class="side-drawer" id="sideDrawer">
+  <div class="drawer-header">
+    <span class="drawer-brand">NOVA SOUND</span>
+    <button class="close-drawer" id="closeDrawer" type="button" aria-label="Cerrar menú">✕</button>
+  </div>
+  <nav class="drawer-nav">
+    <a href="{{ url_for('dashboard') }}" class="drawer-link {{ 'active' if nav_activa == 'inicio' }}">Inicio</a>
+    {% for clave, titulo, modulo, paginas in GRUPOS if puede(modulo) %}
+    <div class="drawer-group {{ 'open' if nav_activa == clave }}">
+      <button type="button" class="drawer-group-btn {{ 'current' if nav_activa == clave }}" aria-expanded="{{ 'true' if nav_activa == clave else 'false' }}">
+        <span>{{ titulo }}</span><span class="chev">›</span>
+      </button>
+      <div class="drawer-sub">
+        {% for ep, texto in paginas %}
+        <a href="{{ url_for(ep) }}" class="drawer-sublink {{ 'active' if nav_pagina == ep }}">{{ texto }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </nav>
+  <div class="drawer-footer-nav">
+    <hr class="drawer-divider" style="margin: 0 0 6px 0;">
+    {% if puede('configuracion') %}
+    <a href="{{ url_for('configuracion') }}" class="drawer-link {{ 'active' if nav_activa == 'configuracion' }}"><span style="font-size:1.1rem;">⚙</span> Configuración</a>
+    {% endif %}
+    <a href="{{ url_for('logout') }}" class="drawer-link logout">Cerrar Sesión</a>
+  </div>
+</aside>
+
+<header class="top-navbar">
+  <div class="nav-left">
+    <span class="menu-icon" id="openDrawer" role="button" aria-label="Abrir menú">☰</span>
+    <span class="nav-title">{{ nav_titulo }}</span>
+  </div>
+  <div class="nav-center">
+    <a href="{{ url_for('dashboard') }}" class="navbar-brand-logo" style="text-decoration:none;">
+      <svg viewBox="0 0 200 65" class="nav-wave-svg" xmlns="http://www.w3.org/2000/svg"><g id="wave-bars-shell"></g></svg>
+      <span class="navbar-brand-text">NOVA SOUND</span>
+    </a>
+  </div>
+  <div class="nav-right">
+    <span class="nav-clock" id="navReloj" data-turnos='{{ reloj_turnos()|tojson }}' title="Hora actual y turno en curso">
+      <span class="clock-date" id="navFecha">{{ fecha_larga }}</span>
+      <span class="clock-time" id="navHora">--:--:--</span>
+      <span class="clock-turno" id="navTurno">Turno</span>
+    </span>
+    {% if nav_menu %}<span>{{ nav_menu }}</span>{% endif %}
+    <span class="user-badge">{{ user_badge }}</span>
+    <div class="user-avatar"></div>
+  </div>
+</header>

@@ -1,0 +1,132 @@
+{% extends "base_calidad.html" %}
+{% set activa = 'historial' %}
+{% block titulo %}Historial de unidades{% endblock %}
+{% block subtitulo %}Historial{% endblock %}
+{% block ruta %}Historial{% endblock %}
+{% block contenido %}
+<style>
+  .filter-grid-06 {
+    display: grid;
+    grid-template-columns: 1.2fr 1.2fr 1.2fr auto;
+    gap: 12px;
+    align-items: flex-end;
+    margin: 14px 0 8px;
+  }
+  .subfilter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 14px;
+  }
+  .summary-strip-06 {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin: 14px 0 18px;
+    font-size: 12px;
+    color: #d4d4d4;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .extra-filters-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-top: 12px;
+  }
+  @media (max-width: 900px) {
+    .filter-grid-06, .extra-filters-grid { grid-template-columns: 1fr; }
+  }
+</style>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Historial</h1>
+    <p class="page-subtitle">Busca una unidad y abre su trazabilidad. Los registros cerrados son de consulta.</p>
+  </div>
+</div>
+<form id="filtros" method="get" action="{{ url_for('calidad_historial') }}"></form>
+<div class="filter-grid-06">
+  <div class="form-group">
+    <label class="form-label">Serie</label>
+    <input type="text" class="form-control" name="serie" form="filtros" value="{{ filtros.get('serie', '') }}" placeholder="Buscar número de serie" />
+  </div>
+  <div class="form-group">
+    <label class="form-label">Fecha desde / hasta</label>
+    <div style="display:flex;gap:6px;">
+      <input type="date" class="form-control" name="desde" form="filtros" value="{{ filtros.get('desde', '') }}" />
+      <input type="date" class="form-control" name="hasta" form="filtros" value="{{ filtros.get('hasta', '') }}" />
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Estado</label>
+    <select class="form-control" name="estado" form="filtros">
+      <option value="">Todos los estados</option>
+      {% for e in estados %}<option {{ 'selected' if filtros.get('estado') == e }}>{{ e }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-green" form="filtros">Consultar</button>
+</div>
+<div class="subfilter-row">
+  <span>{{ resumen.total }} unidades en la consulta</span>
+  <a href="#filtros-adicionales" style="color:var(--purple-accent);">Filtros adicionales ↓</a>
+  <span></span>
+</div>
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Unidades registradas</h2>
+    <span class="card-meta">{{ info.total }} registros</span>
+  </div>
+  <div class="data-table-wrap">
+    <table class="nova-table" id="historialTable">
+      <thead>
+        <tr><th>Serie / modelo / color</th><th>Lote</th><th>Estado actual</th><th>Cliente</th><th>ID de envío</th><th>Actualización / detalle</th></tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+        <tr>
+          <td><div class="td-bold">{{ f.numSerie }}</div><div>{{ f.modelo }} · {{ f.color }}</div></td>
+          <td>{{ f.lote }}</td>
+          <td>{{ f.estado }}</td>
+          <td>{{ f.cliente }}</td>
+          <td>{{ f.envio or 'No asignado' }}</td>
+          <td><div>{{ f.actualizacion.strftime('%d/%m %H:%M') }}</div><a href="{{ url_for('calidad_trazabilidad', serie=f.numSerie) }}" class="td-link">Ver trazabilidad →</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;padding:22px;">No hay unidades con esos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if info.pages > 1 %}
+<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:14px 0;font-size:12.5px;">
+  {% if info.page > 1 %}<a class="btn btn-dark" href="{{ url_pagina(info.page - 1) }}">‹ Anterior</a>{% endif %}
+  <span>Página {{ info.page }} de {{ info.pages }} · {{ info.total }} registros</span>
+  {% if info.page < info.pages %}<a class="btn btn-dark" href="{{ url_pagina(info.page + 1) }}">Siguiente ›</a>{% endif %}
+</div>
+{% endif %}
+</div>
+<div class="summary-strip-06">
+  <div>
+    <div style="margin-bottom:6px;">{{ resumen.total }} unidades · {{ resumen.aprobadas }} aprobadas · {{ resumen.retrabajo }} en retrabajo · {{ resumen.retencion }} en retención · {{ resumen.scrap }} Scrap</div>
+    <div style="font-size:11.5px; color:var(--text-secondary);">Rechazo de la consulta: {{ resumen.retrabajo + resumen.retencion + resumen.scrap }} / {{ resumen.total }} = {{ resumen.pct_rechazo }}%. No representa el total del turno.</div>
+  </div>
+</div>
+<div class="card" id="filtros-adicionales">
+  <div class="card-header" style="margin-bottom:4px;">
+    <h2 class="card-title">Filtros adicionales</h2>
+    <span class="card-meta">Afinar la consulta</span>
+  </div>
+  <div class="extra-filters-grid">
+    <div class="form-group"><label class="form-label">Modelo</label>
+      <select class="form-control" name="modelo" form="filtros"><option value="">Todos los modelos</option>{% for m in modelos %}<option value="{{ m.id }}" {{ 'selected' if filtros.get('modelo') == m.id|string }}>{{ m.Nombre }}</option>{% endfor %}</select></div>
+    <div class="form-group"><label class="form-label">Lote</label>
+      <input type="text" class="form-control" name="lote" form="filtros" list="lotes" value="{{ filtros.get('lote', '') }}" placeholder="Todos los lotes" />
+      <datalist id="lotes">{% for l in lotes %}<option value="{{ l.lote }}">{% endfor %}</datalist></div>
+    <div class="form-group"><label class="form-label">Línea</label>
+      <select class="form-control" name="linea" form="filtros"><option value="">Todas las líneas</option>{% for l in lineas %}<option value="{{ l.idLinea }}" {{ 'selected' if filtros.get('linea') == l.idLinea|string }}>{{ l.NombreLinea }}</option>{% endfor %}</select></div>
+  </div>
+  <div style="margin-top:12px;"><button type="submit" class="btn btn-green" form="filtros">Aplicar filtros</button></div>
+</div>
+{% endblock %}

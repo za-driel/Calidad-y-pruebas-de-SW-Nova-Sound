@@ -1,0 +1,9 @@
+{# Selector de filas por página: conserva los demás filtros de la URL. Requiere `filas_pp`. #}
+<form method="get" class="filas-form">
+    {% for k, v in filtros.items() if k not in ('filas', 'page') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label>Filas
+        <select name="filas" onchange="this.form.submit()">
+            {% for n in [10, 25, 50, 100] %}<option value="{{ n }}" {{ 'selected' if n == filas_pp }}>{{ n }}</option>{% endfor %}
+        </select>
+    </label>
+</form>

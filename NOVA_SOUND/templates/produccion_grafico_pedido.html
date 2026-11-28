@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Sound - Gráfico por pedido</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='produccion.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="dashboard-container">
+        {% set nav_titulo = 'Producción' %}{% set nav_activa = 'produccion' %}{% set nav_pagina = 'grafico_pedido' %}
+        {% include '_shell_top.html' %}
+
+        <div class="sub-header-prod">
+            <span class="station-label">Estación de Producción | Línea {{ linea_activa }}</span>
+            <span class="page-main-title">Gráfico por pedido</span>
+            
+            <div class="prod-dropdown-container" id="prodDropdown">
+                <button class="menu-dropdown-toggle" id="dropdownToggle">Menú de Producción ▾</button>
+                <div class="prod-dropdown-content">
+                    <a href="{{ url_for('ordenes_produccion') }}">Órdenes de producción</a>
+                    <a href="{{ url_for('detalles_pedido') }}">Detalles del pedido</a>
+                    <a href="{{ url_for('grafico_global') }}">Gráfico global</a>
+                    <a href="{{ url_for('grafico_pedido') }}" class="active">Gráfico por pedido</a>
+                    <a href="{{ url_for('crear_orden') }}">Crear orden nueva</a>
+                </div>
+            </div>
+        </div>
+
+        <main class="main-body">
+            <div class="global-layout">
+                <div class="card order-chart-card">
+                    <div class="search-batch-row">
+                        <label>Pedido:</label>
+                        <select class="input-batch" id="inLote">
+                            <option value="">Selecciona un pedido…</option>
+                            {% for p in pedidos %}<option value="{{ p.lote }}" {{ 'selected' if filtros.get('lote') == p.lote }}>{{ p.lote }} · {{ p.cliente }} · {{ p.estado }}</option>{% endfor %}
+                        </select>
+                        <button class="btn-search-batch" id="btnBuscar" type="button">Ver progreso</button>
+                    </div>
+                    <div class="inline-msg" id="msgLote" style="text-align:center;"></div>
+                    <div class="donut-wrapper">
+                        <div class="donut-ring" id="donut" style="background: conic-gradient(#3a86ff 0% 0%, #dee2e6 0% 100%);">
+                            <span class="donut-percent" id="donutPct">0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card global-side-card">
+                    <div class="inner-blue-box">
+                        <h3>Progreso del pedido: <br>"<span id="pLote">—</span>"</h3>
+                        <hr class="divider-line">
+                        <p class="order-info-text" id="pInfo">Busca un lote para ver el detalle del pedido.</p>
+                        <br>
+                        <p class="order-progress-text" id="pProgreso"></p>
+                    </div>
+                    <button class="btn-primary-custom" id="btnDocumento" type="button">Crear documento</button>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer-bar">
+            <span>L1 / L2 / L3 · T1 · 05:00–14:00</span>
+            <span class="footer-right">NOVA SOUND · Producción · Uso interno</span>
+        </footer>
+    </div>
+
+    <script>
+
+        const dropdownContainer = document.getElementById('prodDropdown');
+        const dropdownToggle = document.getElementById('dropdownToggle');
+        if (dropdownToggle && dropdownContainer) {
+            dropdownToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dropdownContainer.classList.toggle('active');
+            });
+            window.addEventListener('click', () => {
+                dropdownContainer.classList.remove('active');
+            });
+        }
+    </script>
+    <script src="{{ url_for('static', filename='api.js') }}"></script>
+    <script>
+        (function () {
+            const $ = (id) => document.getElementById(id);
+            const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            let loteActual = null;
+
+            function pintar(d) {
+                loteActual = d.lote;
+                $('pLote').textContent = d.lote;
+                $('donut').style.background = `conic-gradient(#3a86ff 0% ${d.porcentaje}%, #dee2e6 ${d.porcentaje}% 100%)`;
+                $('donutPct').textContent = d.porcentaje + '%';
+                $('pInfo').innerHTML = '<strong>Cliente:</strong> ' + esc(d.cliente) + '<br><strong>Pedido:</strong> ' +
+                    d.items.map((i) => `${i.cantidad} bocina${i.cantidad === 1 ? '' : 's'} ${esc(i.modelo)}, color ${esc(i.color.toLowerCase())}`).join('<br>') +
+                    '<br><strong>Fecha entrega:</strong> ' + esc(d.fecha_entrega);
+                $('pProgreso').innerHTML = '<strong>Progreso:</strong> ' + (d.progreso.length
+                    ? d.progreso.map((p) => `${p.cantidad} ${esc(p.modelo)}, color ${esc(p.color.toLowerCase())} - ${esc(p.estado)}`).join('<br>')
+                    : 'Sin piezas registradas todavía.');
+            }
+            async function buscar() {
+                const lote = $('inLote').value.trim();
+                $('msgLote').textContent = '';
+                if (!lote) { $('msgLote').textContent = 'Escribe un lote.'; return; }
+                try { pintar(await NS.getJSON('/api/produccion/grafico-pedido?lote=' + encodeURIComponent(lote))); }
+                catch (e) { $('msgLote').textContent = e.message; }
+            }
+            $('btnBuscar').addEventListener('click', buscar);
+            $('inLote').addEventListener('change', buscar);
+            $('btnDocumento').addEventListener('click', () => {
+                if (!loteActual) { NS.toast('Busca un lote primero.', false); return; }
+                window.location.href = '/produccion/documento/pedido?lote=' + encodeURIComponent(loteActual);
+            });
+            if ($('inLote').value) buscar();
+        })();
+    </script>
+    {% include '_shell_js.html' %}
+</body>
+</html>

@@ -1,0 +1,91 @@
+{% extends "base_empaque.html" %}
+{% set activa = 'reapertura' %}
+{% block titulo %}Reapertura de Caja{% endblock %}
+{% block subtitulo %}Reapertura de Caja{% endblock %}
+{% block contenido %}
+<style>
+  .grid-emp5 {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .field-head {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+  .field-head span {
+    font-size: 11.5px;
+    color: #cccccc;
+  }
+  .btn-red-auth {
+    width: 100%;
+    background-color: #7f0d0d;
+    border: 1px solid #ef4444;
+    color: #ffffff;
+    font-weight: 600;
+    padding: 9px;
+    border-radius: 7px;
+    font-size: 13px;
+    cursor: pointer;
+    margin-top: 22px;
+  }
+  .btn-red-auth:hover { background-color: #991b1b; }
+  @media (max-width: 860px) { .grid-emp5 { grid-template-columns: 1fr; } }
+</style>
+<div class="grid-emp5">
+  <div class="panel">
+    <form method="get" action="{{ url_for('empaque_reapertura') }}">
+      <div class="field-head">ID de la Caja – <span>Ingrese el ID de la caja a buscar (CJ-AAAA-NNN)</span></div>
+      <div style="display:flex; gap:14px; align-items:center; margin-bottom:14px;">
+        <input type="text" class="purple-input" style="flex:1;" name="caja" id="reopenBoxId" value="{{ buscado }}" placeholder="CJ-2026-001" />
+        <button type="submit" class="btn-lime">Buscar Caja</button>
+      </div>
+    </form>
+    {% if error %}<div style="color:#fca5a5;font-weight:600;font-size:13px;margin-bottom:12px;">{{ error }}</div>{% endif %}
+    {% if caja %}
+    <div style="display:grid; grid-template-columns:auto 1fr; gap:8px 20px; align-items:center; font-size:13px; margin-bottom:16px;">
+      <div><span style="color:#c77dff;">Caja:</span> <strong>{{ caja.codigo }}</strong></div>
+      <div><span class="badge-orange">{{ {'Activa': 'Activa', 'Cerrada': 'En almacén', 'Enviada': 'Enviada'}[caja.estatus] }}</span></div>
+      <div style="grid-column:1 / -1;"><span style="color:#c77dff;">Modelo:</span> {{ res.modelo or '—' }} ({{ res.cantidad }}/{{ res.capacidad }})</div>
+      <div style="grid-column:1 / -1;"><span style="color:#c77dff;">Cliente:</span> {{ res.cliente or '—' }}</div>
+    </div>
+    {% endif %}
+    <div class="field-head">Motivo de Reapertura – <span>Escriba el motivo por el cual se abrirá la caja</span></div>
+    <input type="text" class="purple-input" style="width:100%; margin-bottom:16px;" id="reopenReason" placeholder="Insertar texto" />
+    <div class="field-head">Clave de Supervisor – <span>Ingrese la contraseña de un Gerente</span></div>
+    <input type="password" class="purple-input" style="width:100%;" id="supPass" placeholder="********" autocomplete="off" />
+    <div id="msgReapertura" style="font-size:12.5px;font-weight:600;color:#fca5a5;min-height:18px;margin-top:8px;"></div>
+    <button type="button" class="btn-red-auth" id="authReopenBtn" {{ 'disabled style="opacity:.5;cursor:not-allowed;"'|safe if not caja or caja.estatus != 'Cerrada' }}>Autorizar</button>
+  </div>
+  <div class="panel" style="min-height: 390px; text-align:center;">
+    <h2 style="font-size:18px; font-weight:500; margin-bottom:16px;">Bitácora</h2>
+    <table class="emp-table" id="reopenLogTable">
+      <thead><tr><th>Caja</th><th>Motivo</th><th>Autorizó</th></tr></thead>
+      <tbody>
+        {% for b in bitacora %}<tr><td>{{ b.codigo }}</td><td>{{ b.motivo }}</td><td>{{ b.autorizo }}</td></tr>
+        {% else %}<tr><td colspan="3" style="padding:18px;">Sin reaperturas registradas.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if caja and caja.estatus == 'Cerrada' %}
+<script>
+  async function postJSON(url, datos) {
+    const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos || {}) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    return { ok: r.ok, j };
+  }
+  document.getElementById('authReopenBtn').addEventListener('click', async () => {
+    const msg = document.getElementById('msgReapertura');
+    const motivo = document.getElementById('reopenReason').value.trim(), clave = document.getElementById('supPass').value;
+    if (!motivo || !clave) { msg.textContent = 'Ingrese el motivo de reapertura y la clave de supervisor.'; return; }
+    const { ok, j } = await postJSON('{{ url_for("api_empaque_reabrir") }}', { caja: '{{ caja.codigo }}', motivo, clave });
+    if (!ok) { msg.textContent = j.error || 'No se pudo reabrir la caja.'; return; }
+    window.location = j.redirect;
+  });
+</script>
+{% endif %}
+{% endblock %}

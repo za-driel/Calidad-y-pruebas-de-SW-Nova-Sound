@@ -1,0 +1,225 @@
+{% extends "base_calidad.html" %}
+{% set activa = 'indicadores' %}
+{% block titulo %}Indicadores de Calidad{% endblock %}
+{% block subtitulo %}Indicadores de Calidad{% endblock %}
+{% block ruta %}Indicadores{% endblock %}
+{% block contenido %}
+<style>
+  .filter-bar-01 {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    margin: 14px 0 18px;
+    flex-wrap: wrap;
+  }
+  .filter-bar-01 .form-group {
+    width: 220px;
+  }
+  .filter-note {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    padding-bottom: 9px;
+    margin-left: 4px;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .kpi-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-card);
+    border-radius: 8px;
+    padding: 16px 20px;
+  }
+  .kpi-label {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+  }
+  .kpi-value {
+    font-size: 32px;
+    font-weight: 600;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+  }
+  .kpi-value.purple {
+    color: #c77dff;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .stacked-bar {
+    width: 190px;
+    height: 11px;
+    border-radius: 3px;
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+    background: #1a1a1a;
+  }
+  .status-list {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    margin: 14px 0 16px;
+  }
+  .status-row {
+    display: grid;
+    grid-template-columns: 18px 1fr 65px 52px;
+    align-items: center;
+    font-size: 12.5px;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .status-count {
+    text-align: right;
+    color: #e5e5e5;
+    font-weight: 500;
+  }
+  .status-pct {
+    text-align: right;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+  }
+  .defect-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 10px 0 14px;
+  }
+  .defect-item-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+    color: #e5e5e5;
+  }
+  .defect-track {
+    width: 100%;
+    height: 5px;
+    background-color: #363636;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .defect-fill {
+    height: 100%;
+    background-color: #c77dff;
+    border-radius: 3px;
+  }
+  .card-footnote {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 8px;
+  }
+  .bottom-actions-01 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 850px) {
+    .kpi-grid, .charts-grid { grid-template-columns: 1fr; }
+  }
+</style>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Indicadores de Calidad</h1>
+    <p class="page-subtitle">Resultados del turno y defectos recurrentes. Los hallazgos se contabilizan por separado.</p>
+    <span class="badge-tag">CONSULTA · Resumen calculado</span>
+  </div>
+  <a href="{{ url_for('calidad_historial') }}" class="btn btn-dark">→ Ver reporte detallado</a>
+</div>
+<form method="get" action="{{ url_for('calidad_indicadores') }}" class="filter-bar-01">
+  <div class="form-group">
+    <label class="form-label">Fecha</label>
+    <input type="date" name="fecha" class="form-control" value="{{ ind.fecha.isoformat() }}" />
+  </div>
+  <div class="form-group">
+    <label class="form-label">Turno</label>
+    <select name="turno" class="form-control">
+      {% for t in ind.turnos %}<option value="{{ t.idTurno }}" {{ 'selected' if t.idTurno == ind.turno.idTurno }}>{{ t.etiqueta }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-dark">Aplicar</button>
+  <span class="filter-note">Todas las líneas · Todos los modelos y órdenes</span>
+</form>
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Inspeccionadas</div>
+    <div class="kpi-value">{{ '{:,}'.format(ind.inspeccionadas) }}</div>
+    <div class="kpi-sub">Unidades únicas del turno</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Aprobadas</div>
+    <div class="kpi-value">{{ '{:,}'.format(ind.aprobadas) }}</div>
+    <div class="kpi-sub">{{ ind.pct_aprobadas }}% del total</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Rechazo del turno</div>
+    <div class="kpi-value purple">{{ ind.pct_rechazo }}%</div>
+    <div class="kpi-sub">{{ ind.no_aprobadas }} / {{ '{:,}'.format(ind.inspeccionadas) }} unidades no aprobadas</div>
+  </div>
+</div>
+<div class="charts-grid">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Estado actual de las unidades</h2>
+      <div class="stacked-bar">
+        {% for nombre, n, color in ind.estados %}{% if ind.inspeccionadas %}<div style="width:{{ (100.0 * n / ind.inspeccionadas)|round(1) }}%; background:{{ color }};" title="{{ nombre }}: {{ n }}"></div>{% endif %}{% endfor %}
+      </div>
+    </div>
+    <div class="status-list">
+      {% for nombre, n, color in ind.estados %}
+      <div class="status-row">
+        <span class="status-dot" style="background:{{ color }};"></span>
+        <span>{{ nombre }}</span>
+        <span class="status-count">{{ '{:,}'.format(n) }}</span>
+        <span class="status-pct">{{ ((100.0 * n / ind.inspeccionadas)|round(1)) if ind.inspeccionadas else 0 }}%</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="card-footnote">{{ ind.no_aprobadas }} no aprobadas = {{ ind.retrabajo }} en retrabajo + {{ ind.retencion }} en retención + {{ ind.scrap }} Scrap. Cada serie se cuenta una sola vez.{% if ind.otras %} {{ ind.otras }} unidad(es) más siguen en reinspección.{% endif %}</p>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Defectos más frecuentes</h2>
+    </div>
+    <div class="card-meta" style="margin-top:-8px; margin-bottom:10px;">{{ ind.total_hallazgos }} hallazgos · {{ ind.unidades_def }} unidades</div>
+    <div class="defect-list">
+      {% for d in ind.defectos %}
+      <div>
+        <div class="defect-item-head"><span>{{ d.tipo }}</span><span>{{ d.n }}</span></div>
+        <div class="defect-track"><div class="defect-fill" style="width:{{ d.ancho }}%;"></div></div>
+      </div>
+      {% else %}<div class="card-meta">Sin hallazgos registrados en este turno.</div>
+      {% endfor %}
+    </div>
+    <p class="card-footnote">Una unidad puede presentar varios defectos. {{ ind.total_hallazgos }} hallazgos no equivalen a {{ ind.total_hallazgos }} unidades rechazadas.</p>
+  </div>
+</div>
+<div style="margin-bottom:16px;">
+  <a href="{{ url_for('calidad_historial') }}" class="btn btn-dark">Consultar las unidades inspeccionadas en el historial →</a>
+</div>
+<div class="banner-purple">
+  <div class="banner-purple-title">Las cifras no se capturan aquí</div>
+  <p>Los indicadores se calculan a partir de inspecciones y disposiciones. Para registrar datos usa Nueva inspección; los registros anteriores no se sobrescriben: cada inspección, hallazgo y disposición queda en la Bitácora.</p>
+</div>
+<div class="bottom-actions-01">
+  <a href="{{ url_for('calidad_identificacion') }}" class="btn btn-green">+ Registrar inspección</a>
+  <a href="{{ url_for('calidad_historial') }}" class="btn btn-dark">Consultar historial de unidades →</a>
+</div>
+{% endblock %}

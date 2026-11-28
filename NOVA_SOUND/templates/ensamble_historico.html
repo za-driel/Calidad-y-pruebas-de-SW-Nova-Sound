@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Sound - Histórico de Ensamble</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='produccion.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="dashboard-container">
+        
+        {% set nav_titulo = 'Ensamble' %}{% set nav_activa = 'ensamble' %}{% set nav_pagina = 'ensamble_historico' %}
+        {% include '_shell_top.html' %}
+
+        <div class="sub-header-prod">
+            <span class="station-label">Línea de Ensamble | {{ linea_activa }}</span>
+            <span class="page-main-title">Histórico y Reportes</span>
+            
+            <div class="prod-dropdown-container" id="prodDropdown">
+                <button class="menu-dropdown-toggle" id="dropdownToggle">Menú de Ensamble ▾</button>
+                <div class="prod-dropdown-content">
+                    <a href="{{ url_for('ensamble_registro') }}">Registrar producción</a>
+                    <a href="{{ url_for('ensamble_historico') }}" class="active">Histórico y Reportes</a>
+                </div>
+            </div>
+        </div>
+
+        <main class="main-body">
+            <div class="card table-card">
+                <div class="table-actions-header">
+                    <button class="btn-filters" type="button"><span class="filter-icon">⚙</span> Filtrar por Turno / Línea / Fecha</button>
+                    <div class="pagination">
+                        <a class="page-btn" href="{{ url_pagina(info.page - 1) if info.page > 1 else '#' }}">&lt;</a>
+                        {% for n in ventana_paginas(info.page, info.pages) %}
+                        <a class="page-btn {{ 'active' if n == info.page }}" href="{{ url_pagina(n) }}">{{ n }}</a>
+                        {% endfor %}
+                        <a class="page-btn" href="{{ url_pagina(info.page + 1) if info.page < info.pages else '#' }}">&gt;</a>
+                    </div>
+                    <a class="btn-primary" style="text-decoration:none;" href="{{ url_for('ensamble_reporte', **filtros.to_dict()) }}">Generar Reporte (PDF)</a>
+                </div>
+                <form method="get" class="filters-panel" id="filtersPanel" data-activo="{{ '1' if filtros.get('turno') or filtros.get('linea') or filtros.get('desde') or filtros.get('hasta') else '0' }}">
+                    <label>Turno
+                        <select name="turno">
+                            <option value="">Todos</option>
+                            {% for t in turnos %}<option value="{{ t.idTurno }}" {{ 'selected' if filtros.get('turno') == t.idTurno|string }}>{{ t.etiqueta }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label>Línea
+                        <select name="linea">
+                            <option value="">Todas</option>
+                            {% for l in lineas %}<option value="{{ l.idLinea }}" {{ 'selected' if filtros.get('linea') == l.idLinea|string }}>{{ l.NombreLinea }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label>Desde<input type="date" name="desde" value="{{ filtros.get('desde', '') }}"></label>
+                    <label>Hasta<input type="date" name="hasta" value="{{ filtros.get('hasta', '') }}"></label>
+                    <button type="submit">Aplicar</button>
+                    <a class="btn-clear-link" href="{{ request.path }}">Limpiar</a>
+                </form>
+                <div class="table-responsive">
+                    <table class="prod-table">
+                        <thead>
+                            <tr>
+                                <th>ID Registro</th>
+                                <th>Turno</th>
+                                <th>Línea</th>
+                                <th>Orden</th>
+                                <th>Cantidad Ensamblada</th>
+                                <th>Operador</th>
+                                <th>Fecha y Hora</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for f in filas %}
+                            <tr><td>{{ f.registro }}</td><td>{{ f.turno }}</td><td>{{ f.linea }}</td><td>{{ f.orden }}</td><td>{{ f.cantidad }}</td><td>{{ f.operador }}</td><td>{{ f.fecha.strftime('%d/%m/%Y %H:%M') if f.fecha else '' }}</td></tr>
+                            {% else %}
+                            <tr class="empty-row"><td colspan="7">No hay registros para mostrar.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer-bar">
+            <span>L1 / L2 / L3 · T1 · 05:00–14:00</span>
+            <span class="footer-right">NOVA SOUND · Ensamble · Uso interno</span>
+        </footer>
+    </div>
+
+    <script>
+
+        const dropdownContainer = document.getElementById('prodDropdown');
+        const dropdownToggle = document.getElementById('dropdownToggle');
+        if (dropdownToggle && dropdownContainer) {
+            dropdownToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dropdownContainer.classList.toggle('active');
+            });
+            window.addEventListener('click', () => {
+                dropdownContainer.classList.remove('active');
+            });
+        }
+    </script>
+    <script src="{{ url_for('static', filename='api.js') }}"></script>
+    {% include '_shell_js.html' %}
+</body>
+</html>

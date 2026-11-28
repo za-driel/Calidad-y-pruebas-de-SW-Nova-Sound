@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Sound - Historial</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="dashboard-container">
+    {% set nav_titulo = 'Historial | L1 / L2 / L3' %}{% set nav_activa = 'inicio' %}{% set nav_pagina = 'historial_global' %}
+    {% include '_shell_top.html' %}
+    <div class="sub-header">
+        <span class="breadcrumb"><a href="{{ url_for('dashboard') }}" style="color:inherit;">Dashboard Inicio</a> / Historial</span>
+        <span class="date-info">{{ fecha_larga }}</span>
+    </div>
+    <main class="main-body">
+        <div class="welcome-section">
+            <h1>Historial</h1>
+            <p>Últimos registros de cada área. Entra a cualquier renglón o al historial completo del área para ver el detalle.</p>
+        </div>
+        <div class="hub-grid">
+            {% for a in areas %}
+            <div class="hub-card">
+                <h4>{{ a.titulo }} <span class="hub-total">{{ a.total }} registro{{ '' if a.total == 1 else 's' }}</span></h4>
+                {% for i in a['items'] %}
+                <a class="hub-row" href="{{ i.url }}">
+                    <span><span class="t">{{ i.texto }}</span><br><span class="d">{{ i.detalle }}</span></span>
+                    <span class="f">{{ i.fecha.strftime('%d/%m/%Y') if i.fecha else '' }}<br>{{ i.fecha.strftime('%H:%M') if i.fecha and i.fecha.hour is defined else '' }}</span>
+                </a>
+                {% else %}
+                <span class="hub-empty">Todavía no hay registros en esta área.</span>
+                {% endfor %}
+                <a class="hub-link" href="{{ a.url }}">{{ a.enlace }} →</a>
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+    <footer class="footer-bar">
+        <span>L1 / L2 / L3</span><span class="footer-right">NOVA SOUND · Historial · Uso interno</span>
+    </footer>
+</div>
+{% include '_shell_js.html' %}
+</body>
+</html>

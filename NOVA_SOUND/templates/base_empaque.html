@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova Sound — {% block titulo %}Estación de Empaque{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='empaque.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shell.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="dashboard-container">
+  {% set nav_titulo = 'Estación de Empaque | L1 / L2 / L3' %}{% set nav_activa = 'empaque' %}{% set nav_pagina = {'escaneo': 'empaque_escaneo', 'etiqueta': 'empaque_escaneo', 'reapertura': 'empaque_reapertura', 'historico': 'empaque_historico', 'detalle': 'empaque_historico'}.get(activa, '') %}{% include '_shell_top.html' %}
+  <div class="sub-header">
+    <span class="breadcrumb">Estación de Empaque | Línea {{ linea_activa }}</span>
+    <span class="breadcrumb sub-center">{% block subtitulo %}Escaneo{% endblock %}</span>
+    <span class="sub-right"><span class="date-info">{{ fecha_larga }}</span>{% include '_menu_area.html' %}</span>
+  </div>
+  <main class="emp-main">
+{% block contenido %}{% endblock %}
+</main>
+  {% include '_shell_js.html' %}
+  {% block scripts %}{% endblock %}
+  </div>
+</body>
+</html>

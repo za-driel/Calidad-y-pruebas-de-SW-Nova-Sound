@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Sound - Órdenes de Producción</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='produccion.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="dashboard-container">
+        
+        {% set nav_titulo = 'Producción' %}{% set nav_activa = 'produccion' %}{% set nav_pagina = 'ordenes_produccion' %}
+        {% include '_shell_top.html' %}
+
+        <div class="sub-header-prod">
+            <span class="station-label">Estación de Producción | Línea {{ linea_activa }}</span>
+            <span class="page-main-title">Órdenes de producción</span>
+            
+            <div class="prod-dropdown-container" id="prodDropdown">
+                <button class="menu-dropdown-toggle" id="dropdownToggle">Menú de Producción ▾</button>
+                <div class="prod-dropdown-content">
+                    <a href="{{ url_for('ordenes_produccion') }}" class="active">Órdenes de producción</a>
+                    <a href="{{ url_for('detalles_pedido') }}">Detalles del pedido</a>
+                    <a href="{{ url_for('grafico_global') }}">Gráfico global</a>
+                    <a href="{{ url_for('grafico_pedido') }}">Gráfico por pedido</a>
+                    <a href="{{ url_for('crear_orden') }}">Crear orden nueva</a>
+                </div>
+            </div>
+        </div>
+
+        <main class="main-body">
+            <div class="card table-card">
+                <div class="table-actions-header">
+                    <button class="btn-filters"><span class="filter-icon">⚙</span> Filtros</button>
+                    {% include '_filas_selector.html' %}
+                    <div class="pagination">
+                        <a class="page-btn" href="{{ url_pagina(info.page - 1) if info.page > 1 else '#' }}">&lt;</a>
+                        {% for n in ventana_paginas(info.page, info.pages) %}
+                        <a class="page-btn {{ 'active' if n == info.page }}" href="{{ url_pagina(n) }}">{{ n }}</a>
+                        {% endfor %}
+                        <a class="page-btn" href="{{ url_pagina(info.page + 1) if info.page < info.pages else '#' }}">&gt;</a>
+                    </div>
+                </div>
+                <form method="get" class="filters-panel" id="filtersPanel" data-activo="{{ '1' if filtros.get('cliente') or filtros.get('lote') or filtros.get('estado') or filtros.get('desde') or filtros.get('hasta') else '0' }}">
+                    <label>Cliente<input type="text" name="cliente" list="lista-clientes" value="{{ filtros.get('cliente', '') }}" placeholder="Todos"><datalist id="lista-clientes">{% for c in clientes %}<option value="{{ c }}">{% endfor %}</datalist></label>
+                    <label>Lote<input type="text" name="lote" value="{{ filtros.get('lote', '') }}"></label>
+                    <label>Estado
+                        <select name="estado">
+                            <option value="">Todos</option>
+                            {% for e in ['En proceso', 'Finalizado', 'Cancelado'] %}<option value="{{ e }}" {{ 'selected' if filtros.get('estado') == e }}>{{ e }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label>Desde<input type="date" name="desde" value="{{ filtros.get('desde', '') }}"></label>
+                    <label>Hasta<input type="date" name="hasta" value="{{ filtros.get('hasta', '') }}"></label>
+                    <button type="submit">Aplicar</button>
+                    <a class="btn-clear-link" href="{{ request.path }}">Limpiar</a>
+                </form>
+                <div class="table-responsive">
+                    <table class="prod-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Lote</th>
+                                <th>Cliente</th>
+                                <th>Fecha creación</th>
+                                <th>Fecha compromiso</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for f in filas %}
+                            <tr><td>{{ f.codigo }}</td><td>{{ f.lote }}</td><td>{{ f.cliente }}</td><td>{{ f.fecha_creacion.strftime("%d/%m/%Y %H:%M") }}</td><td>{{ f.fecha_compromiso.strftime("%d/%m/%Y") }}</td></tr>
+                            {% else %}
+                            <tr class="empty-row"><td colspan="5">No hay registros para mostrar.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer-bar">
+            <span>L1 / L2 / L3 · T1 · 05:00–14:00</span>
+            <span class="footer-right">NOVA SOUND · Producción · Uso interno</span>
+        </footer>
+    </div>
+
+    <script>
+
+        const dropdownContainer = document.getElementById('prodDropdown');
+        const dropdownToggle = document.getElementById('dropdownToggle');
+        if (dropdownToggle && dropdownContainer) {
+            dropdownToggle.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dropdownContainer.classList.toggle('active');
+            });
+            window.addEventListener('click', () => {
+                dropdownContainer.classList.remove('active');
+            });
+        }
+    </script>
+    <script src="{{ url_for('static', filename='api.js') }}"></script>
+    {% include '_shell_js.html' %}
+</body>
+</html>

@@ -1,0 +1,373 @@
+{% extends "base_pruebas.html" %}
+{% set activa = 'registro' %}
+{% block titulo %}Registro de Pruebas Funcionales{% endblock %}
+{% block contenido %}
+<style>
+  .grid-pf1 {
+    display: grid;
+    grid-template-columns: 295px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .left-stack { display: flex; flex-direction: column; gap: 16px; }
+  .search-input-pf {
+    width: 100%;
+    background-color: #1f1f1f;
+    border: 1px solid #7a7a7a;
+    border-radius: 7px;
+    padding: 7px 11px;
+    color: #9b51e0;
+    font-size: 13px;
+    margin: 8px 0 12px;
+    outline: none;
+  }
+  .filter-mini-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .mini-sel {
+    background-color: #1c1c1c;
+    border: 1px solid #8a8a8a;
+    border-radius: 12px;
+    padding: 4px 10px;
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .btn-filtrar-purple {
+    background-color: #6b1d9e;
+    border: 1px solid #d946ef;
+    color: #ffffff;
+    padding: 5px 12px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .retrab-box { background: #2a1a0a; border: 1px solid #c26511; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+  .retrab-title { font-size: 11.5px; font-weight: 700; color: #f59e0b; margin-bottom: 6px; }
+  .retrab-row { display: flex; justify-content: space-between; font-size: 11px; color: #ffe2b8; text-decoration: none; padding: 4px 2px; }
+  .retrab-row:hover { color: #fff; }
+  .unit-list-box {
+    background-color: #212121;
+    border: 1px solid #2d2b35;
+    border-radius: 7px;
+    overflow: hidden;
+  }
+  .unit-item {
+    padding: 9px 11px;
+    border-bottom: 1px solid #595959;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .unit-item:last-child { border-bottom: none; }
+  .unit-item:hover { background-color: #2c2c2c; }
+  .u-code { font-size: 11.5px; font-weight: 700; color: #ffffff; }
+  .u-meta { font-size: 10px; color: #a3a3a3; margin-top: 2px; }
+  .pill-ens {
+    background-color: #2d2b35;
+    border: 1px solid #9ca3af;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 7px;
+  }
+  .pill-rei {
+    background-color: #c26511;
+    border: 1px solid #f59e0b;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 4px 14px;
+    border-radius: 7px;
+  }
+  .kpi-list-pf {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 6px 2px;
+  }
+  .kpi-list-pf .warn { color: #eab308; }
+
+  .res-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .res-meta {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .res-meta span.lbl { color: #c77dff; }
+  .badge-proc {
+    background-color: #c26511;
+    border: 1px solid #f59e0b;
+    color: #ffffff;
+    padding: 4px 14px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .tests-grid-2x2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .test-box {
+    background-color: #1f1f1f;
+    border: 1px solid #2d2b35;
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .test-box h3 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .test-box p { font-size: 12px; color: #d4d4d4; line-height: 1.35; }
+  .check-square {
+    width: 38px;
+    height: 38px;
+    border-radius: 6px;
+    background-color: #5a189a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  .check-square.unchecked {
+    background-color: #7f1d1d;
+  }
+
+  .result-banner-green {
+    background-color: #5a189a;
+    border: 1px solid #84cc16;
+    border-radius: 20px;
+    padding: 10px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 8px 0 18px;
+  }
+  .result-banner-green.fail {
+    background-color: #991b1b;
+    border-color: #ef4444;
+  }
+  .score-pill-blue {
+    background-color: #3b1a7a;
+    border: 1px solid #3b82f6;
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+    padding: 6px 18px;
+    border-radius: 8px;
+  }
+  .btn-save-serial {
+    display: block;
+    width: 58%;
+    margin: 0 auto;
+    background-color: #3b1a7a;
+    border: 1px solid #3b82f6;
+    color: #ffffff;
+    text-align: center;
+    padding: 12px 20px;
+    border-radius: 9px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-save-serial:hover { background-color: #1d1aa8; }
+
+  @media (max-width: 920px) {
+    .grid-pf1, .tests-grid-2x2 { grid-template-columns: 1fr; }
+    .btn-save-serial { width: 100%; }
+  }
+</style>
+<div class="grid-pf1">
+  <div class="left-stack">
+    <div class="panel">
+      <form method="get" action="{{ url_for('pruebas_registro') }}">
+      <div style="font-size:16px; font-weight:700;">Buscar por No. de Serie</div>
+      <input type="text" class="search-input-pf" name="serie" value="{{ filtros.get('serie', '') }}" placeholder="NSP-AAMMDD-00001" />
+      <div class="filter-mini-row" style="flex-wrap:wrap;">
+        <div style="flex:1 1 45%;">
+          <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Estado</div>
+          <select class="mini-sel" name="estado" style="width:100%;">
+            <option value="">Por probar</option>
+            {% for e in estados %}<option value="{{ e }}" {{ 'selected' if filtros.get('estado') == e }}>{{ e }}</option>{% endfor %}
+          </select>
+        </div>
+        <div style="flex:1 1 45%;">
+          <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Lote / Pedido</div>
+          <select class="mini-sel" name="lote" style="width:100%;">
+            <option value="">Todos los lotes</option>
+            {% for l in lotes %}<option value="{{ l.lote }}" {{ 'selected' if filtros.get('lote') == l.lote }}>{{ l.lote }}{% if l.retrabajo or l.pendientes %} · {{ l.pendientes }} pend.{% if l.retrabajo %} / {{ l.retrabajo }} retrab.{% endif %}{% endif %}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Línea</div>
+          <select class="mini-sel" name="linea"><option value="">Todas</option>{% for l in lineas %}<option value="{{ l.idLinea }}" {{ 'selected' if filtros.get('linea') == l.idLinea|string }}>{{ l.NombreLinea }}</option>{% endfor %}</select>
+        </div>
+        <div>
+          <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Turno</div>
+          <select class="mini-sel" name="turno"><option value="">Todos</option>{% for t in turnos %}<option value="{{ t.idTurno }}" {{ 'selected' if filtros.get('turno') == t.idTurno|string }}>{{ t.etiqueta }}</option>{% endfor %}</select>
+        </div>
+        <button type="submit" class="btn-filtrar-purple">Filtrar</button>
+      </div>
+      </form>
+      {% if retrabajo %}
+      <div class="retrab-box">
+        <div class="retrab-title">🔧 Órdenes de retrabajo · se prueban primero</div>
+        {% for r in retrabajo %}
+        <a class="retrab-row" href="{{ url_for('pruebas_registro', estado='Retrabajo', lote=r.lote) }}">
+          <span>OR-{{ r.lote }} · {{ r.modelo }} {{ r.color }}</span><strong>{{ r.n }} u.</strong>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="unit-list-box">
+        {% for f in filas %}
+        <a class="unit-item" style="text-decoration:none;color:inherit;{{ 'outline:2px solid #c77dff;' if unidad and unidad.numSerie == f.numSerie }}"
+           href="{{ url_for('pruebas_registro', unidad=f.numSerie, serie=filtros.get('serie', ''), linea=filtros.get('linea', ''), turno=filtros.get('turno', ''), lote=filtros.get('lote', ''), estado=filtros.get('estado', ''), page=info.page) }}">
+          <div>
+            <div class="u-code">{{ f.numSerie }}</div>
+            <div class="u-meta">{{ f.modelo }} / {{ f.color }} / {{ f.linea }}–{{ f.turno }} · {{ f.lote }}</div>
+            {% if f.reingreso %}<div class="u-meta" style="color:#f59e0b;">🔧 Prioridad · {{ f.origen }}{% if f.fallos %}: {{ f.fallos }}{% endif %}</div>{% endif %}
+          </div>
+          <span class="{{ 'pill-rei' if f.reingreso else 'pill-ens' }}">{{ 'Retrabajo' if f.reingreso else ('Revisado' if f.revisada else 'Pendiente') }}</span>
+        </a>
+        {% else %}
+        <div class="unit-item"><div class="u-meta">No hay unidades con esos filtros.</div></div>
+        {% endfor %}
+      </div>
+      {% if info.pages > 1 %}
+      <div class="u-meta" style="display:flex;justify-content:space-between;margin-top:8px;">
+        <span>{% if info.page > 1 %}<a style="color:#c77dff" href="{{ url_pagina(info.page - 1) }}">‹ Anterior</a>{% endif %}</span>
+        <span>Página {{ info.page }} de {{ info.pages }}</span>
+        <span>{% if info.page < info.pages %}<a style="color:#c77dff" href="{{ url_pagina(info.page + 1) }}">Siguiente ›</a>{% endif %}</span>
+      </div>
+      {% endif %}
+    </div>
+    <div class="panel">
+      <div class="kpi-list-pf">
+        <div>Pendientes: {{ cont.pendientes }}</div>
+        <div style="color:#f59e0b;">En retrabajo: {{ cont.retrabajo }}</div>
+        <div>Aprobadas en turno: {{ cont.aprobadas }}</div>
+        <div>Rechazadas en turno: {{ cont.rechazadas }}</div>
+        <div class="warn">% de Rechazo: {{ cont.pct_rechazo }}%</div>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    {% if unidad %}
+    <div class="res-header">
+      <div style="font-size:17px; font-weight:700;">Registro de Resultados: <span style="color:#c77dff">{{ unidad.numSerie }}</span></div>
+      <div class="res-meta">
+        <span><span class="lbl">Modelo:</span> {{ unidad.modelo }}</span>
+        <span><span class="lbl">Color:</span> {{ unidad.color }}</span>
+        <span><span class="lbl">Orden:</span> {{ unidad.orden }}</span>
+        <span><span class="lbl">Línea/Turno:</span> {{ unidad.linea_turno }}</span>
+      </div>
+      <span class="badge-proc">{{ 'Reingreso' if unidad.estado == 'En retrabajo' else ('En Proceso' if unidad.puede_probarse else unidad.estado) }}</span>
+    </div>
+    <div class="tests-grid-2x2">
+      {% set textos = {'encendido': 'La unidad enciende correctamente', 'audio': 'La unidad no presenta ningún disturbio en el sonido',
+                       'carga': 'La unidad responde correctamente a los puertos de carga', 'bluetooth': 'La unidad es capaz de reconocer y conectarse a otros dispositivos'} %}
+      {% for campo, nombre in controles %}
+      <div class="test-box" data-checked="true" data-campo="{{ campo }}">
+        <div>
+          <h3>{{ nombre }}</h3>
+          <p>{{ textos[campo] }}</p>
+        </div>
+        <div class="check-square">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div style="font-size:12px; font-weight:700; color:#e5e5e5;">Todos los parámetros deben ser marcados positivos para aceptar la unidad</div>
+    <div class="result-banner-green" id="resultBanner">
+      <div>
+        <div style="font-size:12.5px; color:#e5e5e5;">Resultado:</div>
+        <div style="font-size:24px; font-weight:700; color:#ffffff;" id="resultWord">Aprobado</div>
+      </div>
+      <div class="score-pill-blue" id="scorePill">4/4</div>
+    </div>
+    <div id="msgPrueba" style="font-size:12.5px;font-weight:600;color:#fca5a5;min-height:18px;margin:6px 0;"></div>
+    {% if unidad.puede_probarse %}
+    <a href="#" class="btn-save-serial" id="btnGuardar" data-serie="{{ unidad.numSerie }}">Guardar y Generar No. de Serie</a>
+    {% else %}
+    <div style="font-size:13px;color:#fca5a5;font-weight:600;">Esta unidad está en «{{ unidad.estado }}» y no tiene prueba funcional pendiente.</div>
+    {% endif %}
+    {% else %}
+    <div style="padding:40px 10px;text-align:center;color:#d4d4d4;">No hay unidad seleccionada. Cuando se ensamblen piezas aparecerán aquí para probarlas.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if unidad and unidad.puede_probarse %}
+<script>
+  const boxes = document.querySelectorAll('.test-box');
+  boxes.forEach(box => {
+    box.addEventListener('click', () => {
+      const isOk = box.dataset.checked === 'true';
+      box.dataset.checked = isOk ? 'false' : 'true';
+      const sq = box.querySelector('.check-square');
+      sq.classList.toggle('unchecked', isOk);
+      sq.innerHTML = isOk
+        ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
+        : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      let count = 0;
+      boxes.forEach(b => { if (b.dataset.checked === 'true') count++; });
+      document.getElementById('scorePill').textContent = `${count}/4`;
+      const banner = document.getElementById('resultBanner');
+      const word = document.getElementById('resultWord');
+      if (count === 4) {
+        banner.classList.remove('fail');
+        word.textContent = 'Aprobado';
+      } else {
+        banner.classList.add('fail');
+        word.textContent = 'Rechazado';
+      }
+    });
+  });
+
+
+  document.getElementById('btnGuardar').addEventListener('click', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msgPrueba');
+    const datos = { serie: e.currentTarget.dataset.serie };
+    boxes.forEach(b => { datos[b.dataset.campo] = b.dataset.checked === 'true'; });
+    msg.textContent = '';
+    try {
+      const r = await fetch('{{ url_for("api_registrar_prueba") }}', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos) });
+      const j = await r.json();
+      if (!r.ok) { msg.textContent = j.error || 'No se pudo guardar.'; return; }
+      if (j.redirect) { window.location = j.redirect; }
+      else { window.location = '{{ url_for("pruebas_registro") }}?aviso=' + encodeURIComponent('Unidad ' + j.serie + ' enviada a retrabajo'); }
+    } catch (err) { msg.textContent = 'Error de red. Intenta de nuevo.'; }
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Sound - Bitácora</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="dashboard-container">
+    {% set nav_titulo = 'Bitácora | L1 / L2 / L3' %}{% set nav_activa = 'inicio' %}{% set nav_pagina = 'bitacora_global' %}
+    {% include '_shell_top.html' %}
+    <div class="sub-header">
+        <span class="breadcrumb"><a href="{{ url_for('dashboard') }}" style="color:inherit;">Dashboard Inicio</a> / Bitácora</span>
+        <span class="date-info">{{ fecha_larga }}</span>
+    </div>
+    <main class="main-body">
+        <div class="welcome-section">
+            <h1>Bitácora</h1>
+            <p>Cambios, modificaciones y autorizaciones registrados en el sistema. Filtra por área.</p>
+        </div>
+        <div class="tabs-area">
+            <a class="tab-area {{ 'active' if not area }}" href="{{ url_for('bitacora_global') }}">Todas</a>
+            {% for a in areas %}
+            <a class="tab-area {{ 'active' if area == a }}" href="{{ url_for('bitacora_global', area=a) }}">{{ a }} · {{ cuentas.get(a, 0) }}</a>
+            {% endfor %}
+        </div>
+        <table class="tabla-hub">
+            <thead><tr><th>Fecha y hora</th><th>Área</th><th>Acción</th><th>Registro</th><th>Detalle</th><th>Usuario</th></tr></thead>
+            <tbody>
+            {% for f in filas %}
+            <tr>
+                <td>{{ f.FechaAccion.strftime('%d/%m/%Y %H:%M') }}</td>
+                <td><span class="area-chip">{{ f.area }}</span></td>
+                <td>{{ f.Accion }}</td>
+                <td>{% if f.url %}<a href="{{ f.url }}">{{ f.ref }}</a>{% else %}{{ f.ref }}{% endif %}</td>
+                <td>{{ f.Motivo }}{% if f.ValorNuevo %}<br><span style="color:#9e9ea8;font-size:.76rem;">{% if f.ValorAnterior %}{{ f.ValorAnterior }} → {% endif %}{{ f.ValorNuevo }}</span>{% endif %}</td>
+                <td>{{ f.usuario }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="hub-empty">No hay movimientos registrados.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="pager-hub">
+            <span>{{ info.total }} movimientos · página {{ info.page }} de {{ info.pages }}</span>
+            <span>
+                {% if info.page > 1 %}<a href="{{ url_pagina(info.page - 1) }}">‹</a>{% endif %}
+                {% for n in ventana_paginas(info.page, info.pages) %}{% if n == info.page %}<span class="cur">{{ n }}</span>{% else %}<a href="{{ url_pagina(n) }}">{{ n }}</a>{% endif %}{% endfor %}
+                {% if info.page < info.pages %}<a href="{{ url_pagina(info.page + 1) }}">›</a>{% endif %}
+            </span>
+        </div>
+    </main>
+    <footer class="footer-bar">
+        <span>L1 / L2 / L3</span><span class="footer-right">NOVA SOUND · Bitácora · Uso interno</span>
+    </footer>
+</div>
+{% include '_shell_js.html' %}
+</body>
+</html>

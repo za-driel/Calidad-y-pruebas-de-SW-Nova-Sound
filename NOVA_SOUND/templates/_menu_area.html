@@ -1,0 +1,10 @@
+{# Menú desplegable del área activa (mismo comportamiento que "Menú de Producción"). Usa nav_activa y nav_pagina. #}
+{% from '_nav_data.html' import GRUPOS %}
+{% for clave, titulo, modulo, paginas in GRUPOS if clave == nav_activa %}
+<div class="area-menu" id="areaMenu">
+  <button type="button" class="area-menu-toggle" id="areaMenuToggle">Menú de {{ titulo }} ▾</button>
+  <div class="area-menu-content">
+    {% for ep, texto in paginas %}<a href="{{ url_for(ep) }}" class="{{ 'active' if nav_pagina == ep }}">{{ texto }}</a>{% endfor %}
+  </div>
+</div>
+{% endfor %}

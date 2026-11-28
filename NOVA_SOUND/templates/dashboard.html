@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Sound - Dashboard Inicio</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="dashboard-container">
+        
+        {% set nav_titulo = 'Dashboard Inicio | L1 / L2 / L3' %}{% set nav_activa = 'inicio' %}{% set nav_pagina = 'dashboard' %}
+        {% include '_shell_top.html' %}
+
+        <div class="sub-header">
+            <span class="breadcrumb">Dashboard Inicio</span>
+            <span class="date-info">{{ fecha_larga }}</span>
+        </div>
+
+        <main class="main-body">
+            <div class="welcome-section">
+                <h1>Inicio</h1>
+                <p>Tu turno, de un vistazo. Comienza una inspección o retoma una consulta.</p>
+                <h2>Hola, {{ usuario.nombre }}</h2>
+            </div>
+
+            <div class="section-title-row">
+                <h3>Resumen del turno {{ r.turno.corto }}</h3>
+                <span class="sub-info">L1 / L2 / L3 · {{ r.turno.etiqueta }} · Calculado</span>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span class="stat-label">Inspeccionadas</span>
+                    <span class="stat-value">{{ "{:,}".format(r.total) }}</span>
+                    <span class="stat-footer">Unidades únicas del turno</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Aprobadas</span>
+                    <span class="stat-value">{{ "{:,}".format(r.aprobadas) }}</span>
+                    <span class="stat-footer">{{ r.pct_aprobadas }}% del total</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">No aprobadas</span>
+                    <span class="stat-value purple-text">{{ "{:,}".format(r.fallidas) }}</span>
+                    <span class="stat-footer">{{ r.pct_fallidas }}% del rechazo del turno</span>
+                </div>
+            </div>
+
+            <div class="action-grid">
+                <div class="left-actions">
+                    <div class="card action-box">
+                        <div class="badge-tag">CAPTURA · Inspector</div>
+                        <h4>Verifica una unidad terminada</h4>
+                        <p>Identifica la serie y registra sus controles antes de definir la liberación.</p>
+                        <a class="btn-primary" href="{{ url_for('calidad_identificacion') }}" style="text-decoration:none;display:inline-block;">+ Nueva inspección</a>
+                    </div>
+
+                    <div class="card action-box">
+                        <h4>Retomar un registro abierto</h4>
+                        {% set con_pendientes = abiertos|selectattr('total')|list %}
+                        {% if con_pendientes %}
+                        <p class="small-text">Trabajo incompleto separado por área. Despliega un área y entra directo al registro.</p>
+                        <div class="open-areas">
+                            {% for a in con_pendientes %}
+                            <details class="open-area" {{ 'open' if loop.first }}>
+                                <summary><span>{{ a.titulo }}</span><span class="open-count">{{ a.total }} {{ a.leyenda }}</span></summary>
+                                {% for i in a['items'] %}
+                                <a class="open-item" href="{{ i.url }}">
+                                    <span class="code">{{ i.texto }}</span>
+                                    <span class="small-text">{{ i.detalle }}</span>
+                                </a>
+                                {% endfor %}
+                                <a class="open-go" href="{{ a.url }}">Ir a {{ a.titulo }} →</a>
+                            </details>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <p class="small-text">No hay registros abiertos. Lo que quede a medias aparecerá aquí.</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="right-actions">
+                    <div class="card pending-box">
+                        <h4>Pendientes del turno</h4>
+                        {% for p in pendientes %}
+                        <a class="pending-item pending-link" href="{{ p.url }}">
+                            <span class="highlight-pink">{{ p.n }} · {{ p.titulo }}</span>
+                            <p>{{ p.detalle }} →</p>
+                        </a>
+                        {% else %}
+                        <p class="small-text">Sin pendientes. Todo el trabajo del turno está al día.</p>
+                        {% endfor %}
+                        {% if puede('calidad') %}<a class="btn-outline" href="{{ url_for('calidad_historial') }}" style="text-decoration:none;display:block;text-align:center;">Ver defectos y disposición →</a>{% endif %}
+                        <p class="footer-note">Solo las unidades aprobadas y liberadas pueden empacarse.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bottom-grid">
+                <div class="card bottom-card">
+                    <h4>Historial</h4>
+                    <p>Órdenes, ensambles, pruebas, inspecciones, cajas y envíos por área.</p>
+                    <a class="btn-link" href="{{ url_for('historial_global') }}">Consultar historial →</a>
+                </div>
+                <div class="card bottom-card">
+                    <h4>Indicadores</h4>
+                    <p>Revisa los resultados del turno.</p>
+                    {% if puede('calidad') %}<a class="btn-link" href="{{ url_for('calidad_indicadores') }}">Consultar indicadores →</a>{% endif %}
+                </div>
+                <div class="card bottom-card">
+                    <h4>Bitácora</h4>
+                    <p>Cambios, modificaciones y autorizaciones por área.</p>
+                    <a class="btn-link" href="{{ url_for('bitacora_global') }}">Consultar bitácora →</a>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer-bar">
+            <span>L1 / L2 / L3 · {{ r.turno.corto }} · {{ r.turno.etiqueta.split("(")[1].rstrip(")") }}</span>
+            <span class="footer-right">NOVA SOUND · Dashboard Inicio · Uso interno</span>
+        </footer>
+    </div>
+
+    <script>
+    </script>
+    {% include '_shell_js.html' %}
+</body>
+</html>

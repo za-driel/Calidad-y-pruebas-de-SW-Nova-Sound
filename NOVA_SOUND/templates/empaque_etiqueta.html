@@ -1,0 +1,209 @@
+{% extends "base_empaque.html" %}
+{% set activa = 'etiqueta' %}
+{% block titulo %}Etiqueta Térmica{% endblock %}
+{% block subtitulo %}Etiqueta Térmica{% endblock %}
+{% block contenido %}
+<style>
+  .grid-emp2 {
+    display: grid;
+    grid-template-columns: 1.65fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .green-status-banner {
+    background-color: #3f7d12;
+    border: 1px solid #84cc16;
+    border-radius: 8px;
+    padding: 9px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 14px 0 18px;
+  }
+  .green-status-banner span {
+    color: #9ef01a;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .id-caja-pill {
+    background-color: #3b1a7a;
+    border: 1px solid #3b82f6;
+    color: #ffffff;
+    padding: 5px 16px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  /* THERMAL LABEL */
+  .thermal-label {
+    background-color: #ffffff;
+    color: #111111;
+    max-width: 440px;
+    margin: 0 auto 18px;
+    border: 1px solid #999;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+  .tl-top {
+    padding: 8px 14px 10px;
+    text-align: center;
+    border-bottom: 1px solid #333;
+  }
+  .tl-code-num {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .barcode-bars {
+    height: 44px;
+    width: 92%;
+    margin: 0 auto;
+    background: repeating-linear-gradient(
+      to right,
+      #000 0px, #000 3px,
+      #fff 3px, #fff 5px,
+      #000 5px, #000 6px,
+      #fff 6px, #fff 9px,
+      #000 9px, #000 13px,
+      #fff 13px, #fff 15px,
+      #000 15px, #000 17px,
+      #fff 17px, #fff 21px
+    );
+  }
+  .tl-mid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    border-bottom: 1px solid #333;
+  }
+  .tl-mid-left {
+    padding: 8px 10px;
+    text-align: center;
+    border-right: 1px solid #333;
+  }
+  .tl-mid-right {
+    display: flex;
+    flex-direction: column;
+  }
+  .tl-mid-r1 {
+    padding: 7px 10px;
+    text-align: center;
+    border-bottom: 1px solid #333;
+  }
+  .tl-mid-r2 {
+    padding: 7px 10px;
+    text-align: center;
+  }
+  .tl-bot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tl-bot > div {
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .tl-bot > div:first-child { border-right: 1px solid #333; }
+  .tl-h { font-size: 11.5px; font-weight: 700; margin-bottom: 3px; }
+  .tl-v { font-size: 12px; color: #111; }
+
+  .label-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    max-width: 470px;
+    margin: 0 auto;
+  }
+  .ok-cell {
+    background-color: #347a0c !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+  }
+  @media (max-width: 880px) { .grid-emp2 { grid-template-columns: 1fr; } }
+</style>
+<div class="grid-emp2">
+  <div class="panel">
+    <h2 style="font-size:17px; font-weight:500;">Vista Previa de la Etiqueta Térmica</h2>
+    <div class="green-status-banner">
+      <span>{{ res.cantidad }}/{{ res.capacidad }} UNIDADES REGISTRADAS</span>
+      <div class="id-caja-pill">ID CAJA: {{ caja.codigo }}</div>
+    </div>
+    <div class="thermal-label">
+      <div class="tl-top">
+        <div class="tl-code-num">{{ caja.codigo }}</div>
+        <div class="barcode-bars"></div>
+      </div>
+      <div class="tl-mid">
+        <div class="tl-mid-left">
+          <div class="tl-h">CLIENTE DESTINO</div>
+          <div class="barcode-bars" style="height:22px; width:85%; margin-bottom:5px;"></div>
+          <div class="tl-v">{{ res.cliente or '—' }}</div>
+          <div class="tl-v">{{ res.modelo or '—' }}</div>
+        </div>
+        <div class="tl-mid-right">
+          <div class="tl-mid-r1">
+            <div class="tl-h">NOMBRE PROVEEDOR</div>
+            <div class="tl-v">NOVA SOUND</div>
+          </div>
+          <div class="tl-mid-r2">
+            <div class="tl-h">DIRECCIÓN ALMACÉN DESTINO</div>
+            <div class="tl-v" style="font-size:11px;">No registrada</div>
+          </div>
+        </div>
+      </div>
+      <div class="tl-bot">
+        <div>
+          <div class="tl-h">UNIDADES EN CAJA</div>
+          <div class="tl-h">COLOR</div>
+          <div class="tl-v">{{ res.cantidad }} · {{ res.colores|join(' / ') or '—' }}</div>
+        </div>
+        <div>
+          <div class="tl-h">PESO / VOLUMEN</div>
+          <div class="tl-h">NO REGISTRADO</div>
+          <div class="tl-v">—</div>
+        </div>
+      </div>
+    </div>
+    <div id="msgEtiqueta" style="font-size:12.5px;font-weight:600;color:#fca5a5;min-height:18px;margin:8px 0;"></div>
+    <div class="label-btns">
+      <button type="button" class="btn-lime" onclick="window.print()">Imprimir Etiqueta</button>
+      <a href="#" class="btn-navy" id="btnTransferir">{{ 'Ver Detalle de la Caja' if caja.estatus != 'Activa' else 'Transferir a Almacén' }}</a>
+    </div>
+  </div>
+  <div class="panel" style="text-align:center;">
+    <h2 style="font-size:17px; font-weight:500; margin-bottom:14px;">Manifiesto Final del Contenido</h2>
+    <table class="emp-table">
+      <thead><tr><th>#</th><th>No. Serie</th><th>Validación</th></tr></thead>
+      <tbody>
+        {% for p in res.piezas %}
+        <tr><td>{{ loop.index }}</td><td>{{ p.numSerie }}</td>
+            {% if p.inspeccion == 'Aprobada' %}<td class="ok-cell">Ok</td>{% else %}<td style="color:#fca5a5;">Sin inspección</td>{% endif %}</tr>
+        {% else %}<tr><td colspan="3" style="padding:18px;">La caja está vacía.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div style="margin-top:28px;">
+      {% if caja.estatus == 'Activa' %}<a href="#" class="btn-lime" id="btnLiberar">Liberar Caja</a>
+      {% else %}<a href="{{ url_for('empaque_historico') }}" class="btn-lime">Ir al histórico</a>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function postJSON(url, datos) {
+    const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos || {}) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    return { ok: r.ok, j };
+  }
+  async function liberar(e) {
+    e.preventDefault();
+    const { ok, j } = await postJSON('{{ url_for("api_empaque_liberar", id_caja=caja.id) }}');
+    if (!ok) { document.getElementById('msgEtiqueta').textContent = j.error || 'No se pudo liberar la caja.'; return; }
+    window.location = '{{ url_for("empaque_historico") }}';
+  }
+  {% if caja.estatus == 'Activa' %}
+  document.getElementById('btnTransferir').addEventListener('click', liberar);
+  document.getElementById('btnLiberar').addEventListener('click', liberar);
+  {% else %}
+  document.getElementById('btnTransferir').addEventListener('click', (e) => { e.preventDefault(); window.location = '{{ url_for("empaque_detalle", id_caja=caja.id) }}'; });
+  {% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends "base_empaque.html" %}
+{% set activa = 'historico' %}
+{% block titulo %}Histórico de Cajas{% endblock %}
+{% block subtitulo %}Histórico{% endblock %}
+{% block contenido %}
+<style>
+  .hist-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+  .filter-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    color: #f2f2f2;
+    cursor: pointer;
+  }
+  .pager-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 auto;
+  }
+  .pg-btn {
+    width: 28px;
+    height: 30px;
+    background-color: #1c1c1c;
+    border: 1px solid #2d2b35;
+    color: #d8b4fe;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .pg-btn.active {
+    background-color: #1428a0;
+    border-color: #3b82f6;
+    color: #ffffff;
+    font-weight: 700;
+  }
+  .btn-det-blue {
+    background-color: #1d6ef2;
+    color: #ffffff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-block;
+  }
+  .btn-det-blue:hover { background-color: #257af7; }
+  .trace-blue-box {
+    margin-top: 22px;
+    background-color: #111880;
+    border: 1px solid #3b82f6;
+    border-radius: 4px;
+    padding: 12px 16px 16px;
+  }
+  .trace-blue-title {
+    color: #2589f5;
+    font-size: 15px;
+    font-weight: 600;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #2589f5;
+    margin-bottom: 10px;
+  }
+  .trace-blue-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 8px 24px;
+    font-size: 12px;
+    color: #e2e8f0;
+  }
+</style>
+<div class="panel">
+  <form method="get" action="{{ url_for('empaque_historico') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:center;margin-bottom:14px;">
+    <div class="filter-trigger" style="cursor:default;"><svg width="24" height="24" viewBox="0 0 24 24" fill="#c77dff">
+        <polygon points="2 3 22 3 14 13 14 21 10 19 10 13 2 3"/>
+      </svg><span>Filtros</span></div>
+    <label style="font-size:12px;">Desde<br><input type="date" class="purple-input" name="desde" value="{{ filtros.get('desde', '') }}"></label>
+    <label style="font-size:12px;">Hasta<br><input type="date" class="purple-input" name="hasta" value="{{ filtros.get('hasta', '') }}"></label>
+    <label style="font-size:12px;">Cliente<br><select class="purple-input" name="cliente"><option value="">Todos</option>{% for c in clientes %}<option value="{{ c.idCliente }}" {{ 'selected' if filtros.get('cliente') == c.idCliente|string }}>{{ c.NombreCliente }}</option>{% endfor %}</select></label>
+    <label style="font-size:12px;">Modelo<br><select class="purple-input" name="modelo"><option value="">Todos</option>{% for m in modelos %}<option value="{{ m.id }}" {{ 'selected' if filtros.get('modelo') == m.id|string }}>{{ m.Nombre }}</option>{% endfor %}</select></label>
+    <button type="submit" class="btn-lime">Filtrar</button>
+  </form>
+  <div class="hist-top-bar">
+    <div style="width:70px;"></div>
+    <div class="pager-row">
+      <a class="pg-btn" style="text-decoration:none;{{ 'color:#666;pointer-events:none;' if info.page <= 1 }}" href="{{ url_pagina(info.page - 1) }}">‹</a>
+      {% for n in ventana_paginas(info.page, info.pages) %}<a class="pg-btn {{ 'active' if n == info.page }}" style="text-decoration:none;" href="{{ url_pagina(n) }}">{{ n }}</a>{% endfor %}
+      <a class="pg-btn" style="text-decoration:none;{{ 'color:#666;pointer-events:none;' if info.page >= info.pages }}" href="{{ url_pagina(info.page + 1) }}">›</a>
+    </div>
+    <div style="width:70px;text-align:right;font-size:12px;">{{ info.total }} cajas</div>
+  </div>
+  <div style="max-width: 920px; margin: 0 auto;">
+    <table class="emp-table">
+      <thead>
+        <tr><th>ID</th><th>Modelo</th><th>Cliente</th><th>Cantidad</th><th>Estatus</th><th>Fecha de Cierre</th><th>Hora Cierre</th><th>Acciones</th></tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+        <tr>
+          <td style="padding:18px 12px;">{{ f.codigo }}</td>
+          <td>{{ f.modelo or '—' }}</td>
+          <td>{{ f.cliente or '—' }}</td>
+          <td>{{ f.cantidad }}/{{ capacidad }}</td>
+          <td>{{ f.ubicacion }}</td>
+          <td>{{ f.fechaCierre.strftime('%d/%m/%Y') if f.fechaCierre else '—' }}</td>
+          <td>{{ f.fechaCierre.strftime('%H:%M') if f.fechaCierre else '—' }}</td>
+          <td><a href="{{ url_for('empaque_detalle', id_caja=f.id) }}" class="btn-det-blue">Detalles</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="height:46px; background:#bdbdbd; color:#333;">Aún no hay cajas cerradas con esos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if filas %}{% set f0 = filas[0] %}
+  <div class="trace-blue-box">
+    <div class="trace-blue-title">Trazabilidad: Caja {{ f0.codigo }} (última cerrada)</div>
+    <div class="trace-blue-grid">
+      <div><strong>Ubicación Actual:</strong> {{ f0.ubicacion }}</div>
+      <div><strong>Unidades:</strong> {{ f0.cantidad }} de {{ capacidad }}</div>
+      <div><strong>Empacador Asignado:</strong> {{ f0.empacador }}</div>
+      <div><strong>Cierre:</strong> {{ f0.fechaCierre.strftime('%d/%m/%Y %H:%M') if f0.fechaCierre else '—' }}</div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

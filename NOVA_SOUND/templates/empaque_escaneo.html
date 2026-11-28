@@ -1,0 +1,127 @@
+{% extends "base_empaque.html" %}
+{% set activa = 'escaneo' %}
+{% block titulo %}Estación de Empaque (Escaneo){% endblock %}
+{% block contenido %}
+<style>
+  .grid-emp1 {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .scan-row {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 14px 0 18px;
+  }
+  .scan-row input { flex: 1; }
+  .meta-box {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 24px;
+    align-items: center;
+    font-size: 16px;
+    margin-bottom: 18px;
+  }
+  .lbl-purple { color: #c77dff; }
+  .cap-container {
+    background-color: #050505;
+    border: 1px solid #2d2b35;
+    padding: 10px 14px 12px;
+  }
+  .cap-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    margin-bottom: 7px;
+  }
+  .cap-top .pct { color: #c77dff; }
+  .cap-track {
+    width: 100%;
+    height: 18px;
+    background-color: #7d7d7d;
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .cap-fill {
+    height: 100%;
+    width: 62.5%;
+    background-color: #b45ceb;
+    border-radius: 9px;
+    transition: width 0.25s;
+  }
+  @media (max-width: 860px) { .grid-emp1 { grid-template-columns: 1fr; } }
+</style>
+<div class="grid-emp1">
+  <div class="panel">
+    <h2 style="font-size:18px; font-weight:500; margin-bottom:6px;">Escanear código de serie de la unidad</h2>
+    <p style="font-size:12px; color:#d4d4d4;">Escanee el código para que se agregue al contenido actual de la caja (solo unidades liberadas por Calidad).</p>
+    <div class="scan-row">
+      <input type="text" class="purple-input" id="unitSerialInput" placeholder="NSP-AAMMDD-00001" autocomplete="off" autofocus />
+      <button type="button" class="btn-lime" id="addUnitBtn">Agregar Unidad</button>
+    </div>
+    <div id="msgEscaneo" style="font-size:12.5px;font-weight:600;color:#fca5a5;min-height:18px;margin:8px 0;"></div>
+    <div class="meta-box">
+      <div><span class="lbl-purple">Caja Activa:</span> <strong>{{ caja.codigo if caja else '—' }}</strong></div>
+      <div><span class="badge-orange">{{ 'En proceso' if caja else 'Sin caja abierta' }}</span></div>
+      <div style="grid-column: 1 / -1;"><span class="lbl-purple">Modelo:</span> {{ (res.modelo if res else None) or 'Se define con la primera unidad' }}</div>
+      <div style="grid-column: 1 / -1;"><span class="lbl-purple">Cliente:</span> {{ (res.cliente if res else None) or 'Se define con la primera unidad' }}</div>
+    </div>
+    <div class="cap-container">
+      <div class="cap-top">
+        <span>CAPACIDAD DE LA CAJA:</span>
+        <span class="pct" id="capLabel">{{ res.cantidad if res else 0 }} DE {{ capacidad }} UNIDADES ({{ res.porcentaje if res else 0 }}%)</span>
+      </div>
+      <div class="cap-track">
+        <div class="cap-fill" id="capFill" style="width: {{ res.porcentaje if res else 0 }}%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" style="text-align:center;">
+    <h2 style="font-size:18px; font-weight:500; margin-bottom:14px;" id="rightBoxTitle">Contenido Actual de la Caja ({{ res.cantidad if res else 0 }}/{{ capacidad }})</h2>
+    <table class="emp-table" id="boxUnitsTable">
+      <thead>
+        <tr><th>#</th><th>No. Serie</th><th>Estatus</th><th>Hora</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% if res %}{% for p in res.piezas %}
+        <tr><td>{{ loop.index }}</td><td>{{ p.numSerie }}</td><td>Liberado</td><td>{{ p.hora.strftime('%H:%M') if p.hora else '' }}</td>
+            <td><a href="#" class="quitar" data-serie="{{ p.numSerie }}" style="color:#fca5a5;font-size:12px;">Quitar</a></td></tr>
+        {% endfor %}{% endif %}
+        {% if not res or not res.piezas %}<tr><td colspan="5" style="padding:18px;color:#d4d4d4;">La caja está vacía. Escanea la primera unidad para abrirla.</td></tr>{% endif %}
+      </tbody>
+    </table>
+    <div style="margin-top:26px;">
+      {% if caja and res.cantidad %}<a href="{{ url_for('empaque_etiqueta', id_caja=caja.id) }}" class="btn-lime">Liberar Caja</a>
+      {% else %}<span class="btn-lime" style="opacity:.45;cursor:not-allowed;">Liberar Caja</span>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function postJSON(url, datos) {
+    const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos || {}) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    return { ok: r.ok, j };
+  }
+  const inp = document.getElementById('unitSerialInput'), msg = document.getElementById('msgEscaneo');
+  async function agregar() {
+    const serie = inp.value.trim();
+    if (!serie) { msg.textContent = 'Escanea o escribe el número de serie.'; return; }
+    const { ok, j } = await postJSON('{{ url_for("api_empaque_agregar") }}', { serie });
+    if (!ok) { msg.textContent = j.error || 'No se pudo agregar la unidad.'; inp.select(); return; }
+    window.location.reload();
+  }
+  document.getElementById('addUnitBtn').addEventListener('click', agregar);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); agregar(); } });
+  document.querySelectorAll('.quitar').forEach(a => a.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const { ok, j } = await postJSON('{{ url_for("api_empaque_quitar") }}', { serie: a.dataset.serie });
+    if (!ok) { msg.textContent = j.error || 'No se pudo quitar la unidad.'; return; }
+    window.location.reload();
+  }));
+</script>
+{% endblock %}

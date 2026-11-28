@@ -1,0 +1,128 @@
+{% extends "base_empaque.html" %}
+{% set activa = 'detalle' %}
+{% block titulo %}Detalle de Caja{% endblock %}
+{% block subtitulo %}Detalle de Caja{% endblock %}
+{% block contenido %}
+<style>
+  .dark-inner-panel {
+    background-color: #1f1f1f;
+    border-radius: 6px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sub-box {
+    background-color: #1c1b22;
+    border: 1px solid #2d2b35;
+    border-radius: 7px;
+    padding: 12px 16px;
+  }
+  .sub-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .btn-sm-blue {
+    background-color: #3b1a7a;
+    border: 1px solid #3b82f6;
+    color: #ffffff;
+    padding: 4px 14px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-sm-blue:hover { background-color: #1f1cb5; }
+  .info-2col {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 10px 24px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f2f2f2;
+  }
+  table.traz-dark {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+    font-size: 12.5px;
+  }
+  table.traz-dark thead th {
+    background-color: #212121;
+    border: 1px solid #525252;
+    padding: 8px 12px;
+    color: #f5f5f5;
+    font-weight: 600;
+  }
+  table.traz-dark tbody td {
+    padding: 7px 12px;
+    color: #f2f2f2;
+    font-weight: 600;
+    text-align: center;
+  }
+  table.traz-dark tbody td:first-child { text-align: left; }
+  .mov-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f2f2f2;
+  }
+  @media (max-width: 780px) { .info-2col { grid-template-columns: 1fr; } }
+</style>
+<div class="panel" style="padding:14px;">
+  <div class="dark-inner-panel">
+    <div class="sub-box">
+      <div class="sub-box-head">
+        <strong style="font-size:13px; letter-spacing:0.02em;">DETALLE COMPLETO DE CAJA: {{ caja.codigo }}</strong>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="btn-sm-blue" onclick="window.print()">Imprimir</button>
+          {% if caja.estatus == 'Cerrada' %}<a href="{{ url_for('empaque_reapertura', caja=caja.codigo) }}" class="btn-sm-blue">Solicitar Reapertura</a>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="sub-box">
+      <div class="info-2col">
+        <div>Modelo: {{ res.modelo or '—' }} ({{ res.cantidad }}/{{ res.capacidad }} Piezas)</div>
+        <div>Orden Prod: {{ res.ordenes|join(', ') or '—' }}</div>
+        <div>Color: {{ res.colores|join(' / ') or '—' }}{{ ' (Mixto)' if res.colores|length > 1 }}</div>
+        <div>Línea / Turno: {{ res.lineas|join(', ') or '—' }} / {{ res.turnos|join(', ') or '—' }}</div>
+        <div>Cliente: {{ res.cliente or '—' }}</div>
+        <div>Empacador: {{ caja.empacador }}</div>
+        <div>Estatus: {{ {'Activa': 'ACTIVA (EN EMPAQUE)', 'Cerrada': 'EN ALMACÉN', 'Enviada': 'ENVIADA'}[caja.estatus] }}</div>
+        <div>Cierre: {{ caja.fechaCierre.strftime('%d/%m/%Y – %H:%M') if caja.fechaCierre else '—' }}</div>
+      </div>
+    </div>
+    <div class="sub-box">
+      <div style="font-size:12.5px; font-weight:700;">TRAZABILIDAD</div>
+      <table class="traz-dark">
+        <thead>
+          <tr><th style="text-align:left;">No. de Serie</th><th>Estado</th><th>Hora de Escaneo</th><th>Inspección Calidad</th></tr>
+        </thead>
+        <tbody>
+          {% for p in res.piezas %}
+          <tr>
+            <td><a href="{{ url_for('calidad_trazabilidad', serie=p.numSerie) if usuario.rol in ('Inspector', 'Gerente') else '#' }}" style="color:inherit;">{{ p.numSerie }}</a></td>
+            <td>{{ p.estado }}</td>
+            <td>{{ p.hora.strftime('%d/%m/%Y %H:%M:%S') if p.hora else '—' }}</td>
+            <td>{{ 'Liberada (OK)' if p.inspeccion == 'Aprobada' else 'Sin inspección registrada' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="4">La caja no tiene unidades.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="sub-box">
+      <div style="font-size:12.5px; font-weight:700;">HISTORIAL DE MOVIMIENTOS</div>
+      <div class="mov-list">
+        {% for m in mov %}<div>{{ m.fecha.strftime('%d/%m/%Y %H:%M') }} &nbsp;{{ m.texto }}</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

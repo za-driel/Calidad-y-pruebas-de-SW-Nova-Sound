@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova Sound — Embarque</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='embarque.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shell.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="dashboard-container">
+  {% set nav_titulo = 'Embarque | L1 / L2 / L3' %}{% set nav_activa = 'embarque' %}{% set nav_pagina = 'embarque' %}{% include '_shell_top.html' %}
+  <div class="sub-header">
+    <span class="breadcrumb">Embarque / Consulta de envíos</span>
+    <span class="sub-right"><span class="date-info">{{ fecha_larga }}</span>{% include '_menu_area.html' %}</span>
+  </div>
+  <main class="container">
+    <h1 class="page-title">Embarque</h1>
+    <p class="page-sub">Consulta los embarques de bocinas y da seguimiento a los envíos de tus clientes.</p>
+    <form method="get" action="{{ url_for('embarque') }}" class="filter-card" id="formFiltros">
+      <div class="filter-card-head">
+        <div class="filter-title-wrap">
+          <span class="filter-title">Consulta de embarques</span>
+          <span class="reg-pill">{{ info.total }} registros</span>
+        </div>
+        <div class="search-box">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" name="q" value="{{ filtros.get('q', '') }}" placeholder="Buscar folio o guía..." />
+        </div>
+      </div>
+      <div class="filter-controls-row">
+        <div class="f-group">
+          <label class="f-label">Cliente</label>
+          <select class="f-select" name="cliente">
+            <option value="">Todos los clientes</option>
+            {% for c in clientes %}<option value="{{ c.idCliente }}" {{ 'selected' if filtros.get('cliente') == c.idCliente|string }}>{{ c.NombreCliente }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="f-group">
+          <label class="f-label">Estado del envío</label>
+          {% set est = filtros.get('estado', '') %}
+          <div class="segmented-pills">
+            <button type="submit" name="estado" value="" class="seg-btn {{ 'active' if not est }}">Todos · {{ cont.todos }}</button>
+            <button type="submit" name="estado" value="Pendiente" class="seg-btn {{ 'active' if est == 'Pendiente' }}">Pendientes · {{ cont.pendientes }}</button>
+            <button type="submit" name="estado" value="Realizado" class="seg-btn {{ 'active' if est == 'Realizado' }}">Realizados · {{ cont.realizados }}</button>
+          </div>
+        </div>
+        <div class="f-group">
+          <label class="f-label">Fecha de registro</label>
+          <div style="display:flex;gap:6px;">
+            <input type="date" class="f-date" name="desde" value="{{ filtros.get('desde', '') }}" />
+            <input type="date" class="f-date" name="hasta" value="{{ filtros.get('hasta', '') }}" />
+          </div>
+        </div>
+        <div class="filter-btns">
+          <button type="submit" class="btn-consultar">☰ Consultar</button>
+          <a href="{{ url_for('embarque') }}" class="btn-reset" style="text-decoration:none;display:inline-flex;align-items:center;">Restablecer</a>
+        </div>
+      </div>
+    </form>
+
+    <div class="filter-card" style="margin-top:14px;">
+      <div class="filter-card-head">
+        <div class="filter-title-wrap">
+          <span class="filter-title">Nuevo embarque</span>
+          <span class="reg-pill">{{ disponibles|length }} cajas listas</span>
+        </div>
+      </div>
+      {% if disponibles %}
+      <p class="cell-sub" style="margin:6px 0 10px;">Selecciona cajas cerradas (en almacén) de un mismo cliente para crear el embarque.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px 18px;">
+        {% for c in disponibles %}
+        <label class="chk-label">
+          <input type="checkbox" class="chk-caja" value="{{ c.id }}" data-cliente="{{ c.idCliente }}">
+          {{ c.codigo }} · {{ c.cliente }} · {{ c.modelo }} · {{ c.piezas }} pzs
+        </label>
+        {% endfor %}
+      </div>
+      <div style="margin-top:12px;display:flex;gap:12px;align-items:center;">
+        <button type="button" class="btn-consultar" id="btnCrear">Crear embarque</button>
+        <span id="msgCrear" class="cell-sub" style="color:#b91c1c;font-weight:600;"></span>
+      </div>
+      {% else %}
+      <p class="cell-sub" style="margin:6px 0;">No hay cajas cerradas pendientes de embarque. Se liberan desde Empaque.</p>
+      {% endif %}
+    </div>
+
+    <div class="meta-strip">
+      <span>{{ info.total }} embarques · {{ 'Todos los estados' if not filtros.get('estado') else filtros.get('estado') }}</span>
+      <span>Ordenado por fecha: más reciente primero</span>
+    </div>
+    <div class="table-card">
+      <table id="embarqueTable">
+        <thead>
+          <tr>
+            <th>Embarque / pedido</th><th>Cliente</th><th>Bocina / lote</th><th>Piezas</th>
+            <th>Fecha de registro</th><th>Fecha de envío / guía</th><th>Estado del envío</th><th>Consulta</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in filas %}
+          <tr>
+            <td><div class="cell-main">{{ f.folio }}</div><div class="cell-sub">{{ f.pedidos or '—' }}</div></td>
+            <td><div class="cell-main">{{ f.cliente }}</div></td>
+            <td><div class="cell-main">{{ f.modelos or '—' }}</div><div class="cell-sub">Lote {{ f.lotes or '—' }}</div></td>
+            <td class="cell-main">{{ f.piezas }}</td>
+            <td>{{ f.fechaEnvio.strftime('%d/%m/%Y') }}</td>
+            <td>{% if f.realizado %}<div>{{ f.fechaEntrega.strftime('%d/%m/%Y') if f.fechaEntrega else '—' }}</div><div class="cell-sub">{{ f.guia }}</div>
+                {% else %}<div>—</div><div class="cell-sub">Por asignar</div>{% endif %}</td>
+            <td>{% if f.realizado %}<span class="badge-realizado"><span class="dot-w"></span> {{ f.estado }}</span>
+                {% else %}<span class="badge-pendiente"><span class="dot-w"></span> Pendiente</span>{% endif %}</td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="btn-detalle" data-detalle="{{ f.id }}">Ver detalle ›</button>
+              {% if f.estado == 'Pendiente' %}<button type="button" class="btn-detalle" data-enviar="{{ f.id }}">Registrar salida</button>
+              {% elif f.estado == 'Enviado' %}<button type="button" class="btn-detalle" data-entregar="{{ f.id }}">Marcar entregado</button>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" style="text-align:center;padding:26px;">No hay embarques con esos filtros.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="table-total-bar">
+        <div class="left">Total de la consulta <span>· {{ cont.pendientes }} pendientes y {{ cont.realizados }} realizados</span></div>
+        <div class="right">{{ cont.piezas }} <span>piezas</span></div>
+      </div>
+    </div>
+    <div class="pagination-bar">
+      <div>{{ info.total }} registros · {{ 10 if info.pages else 0 }} por página</div>
+      <div class="page-nums">
+        <span>Página {{ info.page }} de {{ info.pages }}</span>
+        {% if info.page > 1 %}<a href="{{ url_pagina(info.page - 1) }}" style="text-decoration:none;color:inherit;">‹</a>{% else %}<span>‹</span>{% endif %}
+        {% for n in ventana_paginas(info.page, info.pages) %}<a class="pg-box" style="text-decoration:none;{{ '' if n == info.page else 'background:transparent;color:inherit;' }}" href="{{ url_pagina(n) }}">{{ n }}</a>{% endfor %}
+        {% if info.page < info.pages %}<a href="{{ url_pagina(info.page + 1) }}" style="text-decoration:none;color:inherit;">›</a>{% else %}<span>›</span>{% endif %}
+      </div>
+    </div>
+  </main>
+  <dialog id="dlgDetalle" style="border:0;border-radius:12px;padding:22px 26px;max-width:560px;width:92%;font-family:inherit;">
+    <div id="dlgCuerpo"></div>
+    <div style="text-align:right;margin-top:14px;"><button type="button" class="btn-consultar" onclick="document.getElementById('dlgDetalle').close()">Cerrar</button></div>
+  </dialog>
+  <footer class="footer">
+    <div class="status-conn"><span class="dot-green"></span> Sistema conectado</div>
+    <div class="footer-links">
+      <a href="{{ url_for('configuracion') }}">Configuración</a>
+      <a href="{{ url_for('logout') }}">Cerrar sesión</a>
+    </div>
+  </footer>
+  <script>
+    async function postJSON(url, datos) {
+      const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos || {}) });
+      let j = {}; try { j = await r.json(); } catch (e) {}
+      return { ok: r.ok, j };
+    }
+    const chks = [...document.querySelectorAll('.chk-caja')];
+    chks.forEach(c => c.addEventListener('change', () => {
+      const sel = chks.find(x => x.checked);
+      chks.forEach(x => { x.disabled = !!sel && x.dataset.cliente !== sel.dataset.cliente; });
+    }));
+    const btnCrear = document.getElementById('btnCrear');
+    if (btnCrear) btnCrear.addEventListener('click', async () => {
+      const cajas = chks.filter(c => c.checked).map(c => parseInt(c.value, 10));
+      const msg = document.getElementById('msgCrear');
+      if (!cajas.length) { msg.textContent = 'Selecciona al menos una caja.'; return; }
+      const { ok, j } = await postJSON('{{ url_for("api_embarque_crear") }}', { cajas });
+      if (!ok) { msg.textContent = j.error || 'No se pudo crear el embarque.'; return; }
+      window.location.reload();
+    });
+    async function cambiar(id, estado, guia) {
+      const { ok, j } = await postJSON(`/api/embarque/envios/${id}/estado`, { estado, guia });
+      if (!ok) { alert(j.error || 'No se pudo actualizar el envío.'); return; }
+      window.location.reload();
+    }
+    document.querySelectorAll('[data-enviar]').forEach(b => b.addEventListener('click', () => {
+      const guia = prompt('Número de guía del envío:'); if (guia && guia.trim()) cambiar(b.dataset.enviar, 'Enviado', guia.trim());
+    }));
+    document.querySelectorAll('[data-entregar]').forEach(b => b.addEventListener('click', () => {
+      if (confirm('¿Confirmar que el envío fue entregado?')) cambiar(b.dataset.entregar, 'Entregado');
+    }));
+    document.querySelectorAll('[data-detalle]').forEach(b => b.addEventListener('click', async () => {
+      const r = await fetch(`/api/embarque/envios/${b.dataset.detalle}`); const d = await r.json();
+      const esc = (t) => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+      document.getElementById('dlgCuerpo').innerHTML =
+        `<h3 style="margin:0 0 6px;">${esc(d.folio)} · ${esc(d.cliente)}</h3>` +
+        `<div style="font-size:13px;margin-bottom:10px;">Estado: <b>${esc(d.estado)}</b> · Registro: ${esc(d.fecha_envio)} · Guía: ${esc(d.guia)}</div>` +
+        d.cajas.map(c => `<div style="margin:8px 0;"><b>${esc(c.codigo)}</b> (${c.series.length} pzs)<div style="font-size:12px;color:#555;">${c.series.map(esc).join(' · ')}</div></div>`).join('');
+      document.getElementById('dlgDetalle').showModal();
+    }));
+  </script>
+  {% include '_shell_js.html' %}
+  </div>
+</body>
+</html>

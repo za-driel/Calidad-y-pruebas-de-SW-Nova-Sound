@@ -1,0 +1,8 @@
+LEGADO — ya no hace falta definir variables en la terminal.
+
+Ahora la app lee el archivo ".env" (en la carpeta del proyecto) cada vez que inicia.
+1) Abre ".env" y ajusta la conexión (hay un ejemplo en ".env.example").
+2) Autenticación de Windows:  DB_TRUSTED=1  (deja DB_USER y DB_PASSWORD vacíos)
+   Autenticación SQL:         DB_TRUSTED=0  y llena DB_USER / DB_PASSWORD
+   Instancia con nombre:      DB_SERVER=localhost\SQLEXPRESS
+3) Si una variable ya está definida en la terminal, esa tiene prioridad sobre el .env.

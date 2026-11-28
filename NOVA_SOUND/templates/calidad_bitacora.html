@@ -1,0 +1,118 @@
+{% extends "base_calidad.html" %}
+{% set activa = 'bitacora' %}
+{% block titulo %}Bitácora de Calidad{% endblock %}
+{% block subtitulo %}Bitácora de Calidad{% endblock %}
+{% block ruta %}Bitácora{% endblock %}
+{% block contenido %}
+<style>
+  .filter-grid-02 {
+    display: grid;
+    grid-template-columns: 1.2fr 1.2fr 1fr 1fr auto;
+    gap: 12px;
+    align-items: flex-end;
+    margin: 14px 0 18px;
+  }
+  .access-card {
+    margin-top: 16px;
+  }
+  .access-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+  .bottom-bar-02 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 16px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  @media (max-width: 850px) {
+    .filter-grid-02 { grid-template-columns: 1fr; }
+  }
+</style>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Bitácora de Calidad</h1>
+    <p class="page-subtitle">Quién cambió qué y cuándo. Abre una unidad para consultar su trazabilidad completa.</p>
+    <span class="badge-tag">AUDITORÍA · Solo lectura</span>
+  </div>
+</div>
+<form method="get" action="{{ url_for('calidad_bitacora') }}" class="filter-grid-02">
+  <div class="form-group">
+    <label class="form-label">Fecha desde / hasta</label>
+    <div style="display:flex;gap:6px;">
+      <input type="date" name="desde" class="form-control" value="{{ filtros.get('desde', '') }}" />
+      <input type="date" name="hasta" class="form-control" value="{{ filtros.get('hasta', '') }}" />
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Serie</label>
+    <input type="text" name="serie" class="form-control" value="{{ filtros.get('serie', '') }}" placeholder="NSP-AAMMDD-00001" />
+  </div>
+  <div class="form-group">
+    <label class="form-label">Usuario</label>
+    <select name="usuario" class="form-control">
+      <option value="">Todos</option>
+      {% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if filtros.get('usuario') == u.id|string }}>{{ u.nombre }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Acción</label>
+    <select name="accion" class="form-control">
+      <option value="">Todas</option>
+      {% for a in acciones %}<option {{ 'selected' if filtros.get('accion') == a }}>{{ a }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-green">Consultar</button>
+</form>
+<div class="card" style="margin-bottom: 16px;">
+  <h2 class="card-title" style="margin-bottom:3px;">Últimos movimientos</h2>
+  <div class="card-meta" style="margin-bottom:12px;">{{ info.total }} movimientos</div>
+  <div class="data-table-wrap">
+    <table class="nova-table">
+      <thead>
+        <tr><th>Hora / responsable</th><th>Entidad / serie</th><th>Acción</th><th>Resultado</th><th>Consulta / registro origen</th></tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+        <tr>
+          <td><div class="td-bold">{{ f.FechaAccion.strftime('%d/%m/%Y %H:%M') }}</div><div>{{ f.usuario }}</div></td>
+          <td><div class="td-bold">AUD-{{ '%05d'|format(f.idAuditoria) }}</div><div>{{ f.serie }}</div></td>
+          <td>{{ f.Accion }}</td>
+          <td>
+            {% if f.ValorAnterior and f.ValorAnterior != f.ValorNuevo %}<div class="td-purple">{{ f.ValorAnterior }} → {{ f.ValorNuevo }}</div>
+            {% else %}<div class="td-bold">{{ f.ValorNuevo }}</div>{% endif %}
+            <div>{{ f.Motivo }}</div>
+          </td>
+          <td><a href="{{ url_for('calidad_trazabilidad', serie=f.serie) }}" class="td-link">Consultar trazabilidad →</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;padding:22px;">Aún no hay movimientos de Calidad con esos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if info.pages > 1 %}
+<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:14px 0;font-size:12.5px;">
+  {% if info.page > 1 %}<a class="btn btn-dark" href="{{ url_pagina(info.page - 1) }}">‹ Anterior</a>{% endif %}
+  <span>Página {{ info.page }} de {{ info.pages }} · {{ info.total }} registros</span>
+  {% if info.page < info.pages %}<a class="btn btn-dark" href="{{ url_pagina(info.page + 1) }}">Siguiente ›</a>{% endif %}
+</div>
+{% endif %}
+  <p class="card-footnote" style="margin-top:12px;">Las modificaciones no se sobrescriben. No se elimina el historial de inspecciones ni de disposiciones.</p>
+</div>
+<div class="banner-purple">
+  <div class="banner-purple-title">Registro auditable · Solo lectura</div>
+  <p>Se conserva quién realizó la acción, la fecha y la serie, con el estado anterior y el nuevo. No se editan los movimientos desde esta pantalla.</p>
+</div>
+<div class="bottom-bar-02">
+  <span style="font-size:11.5px; color:var(--text-secondary);">Cierre de turno: consulta únicamente.</span>
+  <div style="display:flex; gap:10px;">
+    <a href="{{ url_for('calidad_indicadores') }}" class="btn btn-dark">Ver indicadores</a>
+    <a href="{{ url_for('calidad_historial') }}" class="btn btn-dark">Consultar historial</a>
+  </div>
+</div>
+{% endblock %}

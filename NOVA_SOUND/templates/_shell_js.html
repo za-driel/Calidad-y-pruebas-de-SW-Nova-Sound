@@ -1,0 +1,75 @@
+<script>
+(function () {
+  const drawer = document.getElementById('sideDrawer');
+  const overlay = document.getElementById('sidebarOverlay');
+  function toggleDrawer(state) {
+    drawer.classList.toggle('open', state);
+    overlay.classList.toggle('active', state);
+  }
+  document.getElementById('openDrawer').addEventListener('click', () => toggleDrawer(true));
+  document.getElementById('closeDrawer').addEventListener('click', () => toggleDrawer(false));
+  overlay.addEventListener('click', () => toggleDrawer(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleDrawer(false); });
+
+  // Acordeón: un grupo abierto a la vez.
+  document.querySelectorAll('.drawer-group-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const grupo = btn.parentElement;
+      const abrir = !grupo.classList.contains('open');
+      document.querySelectorAll('.drawer-group.open').forEach((g) => {
+        g.classList.remove('open');
+        g.querySelector('.drawer-group-btn').setAttribute('aria-expanded', 'false');
+      });
+      if (abrir) { grupo.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); }
+    });
+  });
+
+  // Menú desplegable del área (sub-barra).
+  const menu = document.getElementById('areaMenu');
+  if (menu) {
+    document.getElementById('areaMenuToggle').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); });
+    document.addEventListener('click', () => menu.classList.remove('open'));
+  }
+
+  // Reloj: hora actual del equipo y turno en curso (se recalcula cada segundo).
+  const reloj = document.getElementById('navReloj');
+  if (reloj) {
+    let turnos = [];
+    try { turnos = JSON.parse(reloj.dataset.turnos || '[]'); } catch (e) { turnos = []; }
+    const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    const dos = (n) => String(n).padStart(2, '0');
+    function tick() {
+      const d = new Date(), hhmm = dos(d.getHours()) + ':' + dos(d.getMinutes());
+      document.getElementById('navFecha').textContent = d.getDate() + ' ' + meses[d.getMonth()] + ' ' + d.getFullYear();
+      document.getElementById('navHora').textContent = hhmm + ':' + dos(d.getSeconds());
+      const t = turnos.find((x) => x.ini <= hhmm && hhmm < x.fin);
+      document.getElementById('navTurno').textContent = t ? t.corto + ' · ' + t.ini + '–' + t.fin : 'Fuera de turno';
+    }
+    tick(); setInterval(tick, 1000);
+  }
+
+  // Temas guardados (igual que en Inicio).
+  try {
+    const tema = localStorage.getItem('nova_tema'), fuente = localStorage.getItem('nova_fuente');
+    document.body.classList.toggle('light-theme', !!(tema && tema.includes('Tema Claro')));
+    document.body.classList.toggle('large-text', !!(fuente && fuente.includes('Grande')));
+  } catch (e) { /* sin almacenamiento: tema por defecto */ }
+
+  // Logo de ondas (31 barras), idéntico al de Inicio.
+  const cont = document.getElementById('wave-bars-shell');
+  if (cont) {
+    const total = 31, centro = (total - 1) / 2, sep = 4.2, x0 = 18;
+    for (let i = 0; i < total; i++) {
+      const d = Math.abs(i - centro);
+      const env = Math.exp(-Math.pow(d / 10, 2));
+      const picos = 0.25 + 0.75 * Math.pow(Math.cos((d / 8) * Math.PI), 2);
+      const h = Math.max(26 * env * picos, 2);
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      r.setAttribute('x', x0 + i * sep); r.setAttribute('y', 15 - h / 2);
+      r.setAttribute('width', '2'); r.setAttribute('height', h); r.setAttribute('rx', '1');
+      r.setAttribute('fill', '#ffffff');
+      cont.appendChild(r);
+    }
+  }
+})();
+</script>

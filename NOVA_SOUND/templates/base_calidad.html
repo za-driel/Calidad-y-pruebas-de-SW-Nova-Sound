@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova Sound — {% block titulo %}Calidad Final{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='calidad.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shell.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="dashboard-container">
+  {% set nav_titulo = 'Estación de Calidad Final | L1 / L2 / L3' %}{% set nav_activa = 'calidad' %}{% set nav_pagina = {'indicadores': 'calidad_indicadores', 'bitacora': 'calidad_bitacora', 'identificacion': 'calidad_identificacion', 'verificaciones': 'calidad_identificacion', 'defectos': 'calidad_identificacion', 'historial': 'calidad_historial', 'trazabilidad': 'calidad_historial'}.get(activa, '') %}{% include '_shell_top.html' %}
+  <div class="sub-header">
+    <span class="breadcrumb">Estación de Calidad Final | Línea {{ linea_activa }}</span>
+    <span class="breadcrumb sub-center">{% block subtitulo %}Calidad Final{% endblock %}</span>
+    <span class="sub-right"><span class="date-info">{{ fecha_larga }}</span>{% include '_menu_area.html' %}</span>
+  </div>
+  <main class="container">
+    <div class="breadcrumb-row">
+      <div>Calidad Final / {% block ruta %}{% endblock %}</div>
+    </div>
+{% block contenido %}{% endblock %}
+
+
+  <footer class="footer">
+    <div class="footer-row">
+      <span>Calidad Final · {{ fecha_larga }}</span>
+      <a href="{{ url_for('calidad_identificacion') }}" class="footer-link">Ayuda de Calidad</a>
+    </div>
+    <div class="footer-row">
+      <span>NOVA SOUND · Calidad Final · Uso interno</span>
+      <span>Historial auditable · No se borran inspecciones ni disposiciones</span>
+    </div>
+  </footer>
+  {% include '_shell_js.html' %}{% block scripts %}{% endblock %}
+  </div>
+</body>
+</html>

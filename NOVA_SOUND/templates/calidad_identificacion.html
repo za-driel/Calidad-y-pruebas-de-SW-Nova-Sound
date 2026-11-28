@@ -1,0 +1,124 @@
+{% extends "base_calidad.html" %}
+{% set activa = 'identificacion' %}
+{% block titulo %}Identifica la unidad{% endblock %}
+{% block subtitulo %}Nueva inspección{% endblock %}
+{% block ruta %}Nueva inspección / Identificación{% endblock %}
+{% block contenido %}
+<style>
+  .split-04 {
+    display: grid;
+    grid-template-columns: 1.85fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .two-col-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .readonly-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .bottom-nav-04 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 18px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  @media (max-width: 850px) {
+    .split-04, .two-col-fields { grid-template-columns: 1fr; }
+  }
+</style>
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Identifica la unidad</h1>
+    <p class="page-subtitle">Confirma los datos de la serie antes de iniciar sus verificaciones.</p>
+  </div>
+</div>
+<div class="stepper">
+  <div class="step-item active"><span class="step-circle">1</span><span>Identificación</span></div>
+  <div class="step-item"><span class="step-circle">2</span><span>Verificaciones y resultado</span></div>
+  <div class="step-item"><span class="step-circle">3</span><span>Defectos y disposición</span></div>
+</div>
+<div class="split-04">
+  <div class="card">
+    <h2 class="card-title">Datos de la unidad</h2>
+    <span class="badge-tag" style="margin-top:8px; margin-bottom:10px;">CAPTURA · Campos requeridos *</span>
+    <p style="font-size:11.5px; color:var(--text-secondary); margin-bottom:14px;">Elige el lote y la serie de las listas (o escanea la serie). El resto de los datos se toma del registro de la unidad y no se edita.</p>
+    <form method="get" action="{{ url_for('calidad_identificacion') }}" id="formIdent">
+      <div class="form-group">
+        <label class="form-label">Lote <span class="req">*</span></label>
+        <select name="lote" id="selLote" class="form-control">
+          <option value="">Selecciona un lote…</option>
+          {% for l in lotes %}<option value="{{ l.lote }}" {{ 'selected' if l.lote == lote }}>{{ l.lote }} · {{ l.n }} unidad{{ '' if l.n == 1 else 'es' }} por revisar</option>{% endfor %}
+        </select>
+        <span style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">Solo aparecen lotes con unidades que ya pasaron la prueba funcional.</span>
+      </div>
+      <div class="form-group" style="margin-top:12px;">
+        <label class="form-label">Número de serie <span class="req">*</span></label>
+        <input type="text" name="serie" id="inSerie" class="form-control" list="listaSeries" value="{{ serie }}"
+               placeholder="{{ 'Selecciona la serie de la lista o escanéala' if lote else 'Elige un lote o escanea la serie' }}" autocomplete="off" />
+        <datalist id="listaSeries">
+          {% for s in series %}<option value="{{ s.serie }}">{{ s.modelo }} {{ s.color }} · {{ s.estado }}</option>{% endfor %}
+        </datalist>
+        <span style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">{{ series|length }} serie{{ '' if series|length == 1 else 's' }} disponible{{ '' if series|length == 1 else 's' }}{{ ' en este lote' if lote else '' }}. Al elegir una, los datos se llenan solos.</span>
+      </div>
+    </form>
+    <script>
+      (function () {
+        const f = document.getElementById('formIdent'), sel = document.getElementById('selLote'), ser = document.getElementById('inSerie');
+        sel.addEventListener('change', () => { ser.value = ''; f.submit(); });          // cambiar de lote reinicia la serie
+        const series = new Set([{% for s in series %}{{ s.serie|tojson }}{{ ',' if not loop.last }}{% endfor %}]);
+        ser.addEventListener('change', () => { if (ser.value.trim()) f.submit(); });
+        ser.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); f.submit(); } });   // escáner
+      })();
+    </script>
+    {% if error %}<div class="banner-purple" style="margin:10px 0;border-color:#dc2626;"><div class="banner-purple-title">No se puede inspeccionar</div><p>{{ error }}</p></div>{% endif %}
+    {% if unidad and unidad.hallazgos_abiertos %}<div class="banner-purple" style="margin:10px 0;"><div class="banner-purple-title">Reinspección</div><p>Esta unidad tiene {{ unidad.hallazgos_abiertos }} hallazgo(s) abierto(s) de una inspección anterior.</p></div>{% endif %}
+    <div class="two-col-fields">
+      <div class="form-group"><label class="form-label">Modelo</label><input type="text" class="form-control" value="{{ unidad.modelo if unidad else '' }}" readonly /></div>
+      <div class="form-group"><label class="form-label">Color</label><input type="text" class="form-control" value="{{ unidad.color if unidad else '' }}" readonly /></div>
+    </div>
+    <div class="two-col-fields">
+      <div class="form-group"><label class="form-label">Orden de producción</label><input type="text" class="form-control" value="{{ unidad.orden if unidad else '' }}" readonly /></div>
+      <div class="form-group"><label class="form-label">Lote</label><input type="text" class="form-control" value="{{ unidad.lote if unidad else '' }}" readonly /></div>
+    </div>
+    <div class="form-group" style="margin-top:14px;">
+      <label class="form-label">Cliente</label>
+      <input type="text" class="form-control" value="{{ unidad.cliente if unidad else '' }}" readonly />
+    </div>
+    <p class="card-footnote" style="margin-top:16px;">Solo se inspeccionan unidades que ya pasaron la prueba funcional (o que están en retención para reinspección).</p>
+  </div>
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <div class="card">
+      <h2 class="card-title">Esta inspección</h2>
+      <span class="badge-tag" style="margin-top:8px;">Sin guardar</span>
+      <div class="readonly-stack">
+        <div class="form-group"><label class="form-label">ID de inspección · Automático / solo lectura</label>
+          <div class="readonly-box"><span>Se asigna al guardar</span><span class="readonly-tag">Solo lectura</span></div></div>
+        <div class="form-group"><label class="form-label">Línea y turno · Automático / solo lectura</label>
+          <div class="readonly-box"><span>{{ unidad.linea_turno if unidad else '—' }}</span><span class="readonly-tag">Solo lectura</span></div></div>
+        <div class="form-group"><label class="form-label">Fecha y hora · Automático / solo lectura</label>
+          <div class="readonly-box"><span>{{ ahora.strftime('%d/%m/%Y · %H:%M') }}</span><span class="readonly-tag">Solo lectura</span></div></div>
+        <div class="form-group"><label class="form-label">Responsable · Automático / solo lectura</label>
+          <div class="readonly-box"><span>{{ usuario.nombre }} · {{ usuario.rol }}</span><span class="readonly-tag">Solo lectura</span></div></div>
+      </div>
+    </div>
+    <div class="banner-purple">
+      <div class="banner-purple-title">Aún no se ha guardado</div>
+      <p>La inspección se registra al guardar los resultados de las verificaciones.</p>
+    </div>
+  </div>
+</div>
+<div class="bottom-nav-04">
+  <a href="{{ url_for('calidad_indicadores') }}" class="btn btn-dark">← Cancelar</a>
+  {% if unidad %}<a href="{{ url_for('calidad_verificaciones', serie=unidad.numSerie) }}" class="btn btn-green">Continuar a verificaciones →</a>
+  {% else %}<span class="btn btn-disabled">Continuar a verificaciones →</span>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{# Catálogo de áreas y ventanas: lo usan la sidebar y el menú desplegable de cada área. #}
+{% set GRUPOS = [
+  ('produccion', 'Producción', 'produccion', [
+     ('ordenes_produccion', 'Órdenes de producción'), ('detalles_pedido', 'Detalle de pedido'),
+     ('grafico_global', 'Gráfico global'), ('grafico_pedido', 'Gráfico por pedido'), ('crear_orden', 'Crear orden')]),
+  ('ensamble', 'Ensamble', 'ensamble', [
+     ('ensamble_registro', 'Registro de ensamble'), ('ensamble_historico', 'Histórico de ensamble')]),
+  ('pruebas', 'Pruebas Funcionales', 'pruebas', [
+     ('pruebas_registro', 'Registro de pruebas')]),
+  ('calidad', 'Calidad Final', 'calidad', [
+     ('calidad_indicadores', 'Indicadores'), ('calidad_identificacion', 'Nueva inspección'),
+     ('calidad_historial', 'Historial de unidades'), ('calidad_bitacora', 'Bitácora')]),
+  ('empaque', 'Empaque', 'empaque', [
+     ('empaque_escaneo', 'Escaneo · caja activa'), ('empaque_reapertura', 'Reapertura de caja'),
+     ('empaque_historico', 'Histórico de cajas')]),
+  ('embarque', 'Embarque', 'embarque', [
+     ('embarque', 'Consulta de envíos')]),
+] %}

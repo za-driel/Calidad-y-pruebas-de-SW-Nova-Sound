@@ -1,0 +1,274 @@
+{% extends "base_calidad.html" %}
+{% set activa = 'defectos' %}
+{% block titulo %}Defectos y disposición{% endblock %}
+{% block subtitulo %}Nueva inspección{% endblock %}
+{% block ruta %}Nueva inspección / Defectos y disposición{% endblock %}
+{% block contenido %}
+<style>
+  .split-05 {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 16px;
+    align-items: start;
+    margin-top: 16px;
+  }
+  .two-col-05 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .card-footer-links {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .purple-link {
+    color: var(--purple-accent);
+    font-weight: 500;
+  }
+  .purple-link:hover {
+    text-decoration: underline;
+  }
+  .meta-field {
+    margin-top: 12px;
+  }
+  .meta-field-label {
+    font-size: 11px;
+    color: var(--purple-text);
+    margin-bottom: 2px;
+  }
+  .meta-field-val {
+    font-size: 12.5px;
+    color: #e5e5e5;
+  }
+  .ref-divider {
+    border-top: 1px solid #2e2e2e;
+    margin: 24px 0 18px;
+    padding-top: 18px;
+  }
+  .ref-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .cat-item {
+    margin-bottom: 10px;
+  }
+  .cat-item-title {
+    font-size: 11px;
+    color: var(--purple-text);
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .cat-item-body {
+    font-size: 12px;
+    color: #d4d4d4;
+  }
+  .cause-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 12px;
+    color: #d4d4d4;
+  }
+  .audit-diff-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 10px 0 12px;
+  }
+  @media (max-width: 850px) {
+    .split-05, .two-col-05, .ref-grid, .audit-diff-grid { grid-template-columns: 1fr; }
+  }
+</style>
+{% set grav_txt = {'Mayor': 'Mayor · Impide una función', 'Crítica': 'Crítica · Seguridad / Daño permanente', 'Menor': 'Menor · Estética / Empaque'} %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Defectos y disposición</h1>
+    <p class="page-subtitle">Documenta el hallazgo y define el tratamiento sin perder el historial.</p>
+  </div>
+  <a href="#catalogo" class="btn btn-dark">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c77dff" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+    <span>Catálogo y ayuda</span>
+  </a>
+</div>
+<div class="stepper">
+  <a href="{{ url_for('calidad_identificacion', serie=u.numSerie) }}" class="step-item done"><span class="step-circle">✓</span><span>Identificación</span></a>
+  <a href="{{ url_for('calidad_verificaciones', serie=u.numSerie) }}" class="step-item done"><span class="step-circle">✓</span><span>Verificaciones y resultado</span></a>
+  <div class="step-item active"><span class="step-circle">3</span><span>Defectos y disposición</span></div>
+</div>
+<div class="unit-strip">
+  <div>
+    <div class="unit-serial">{{ u.numSerie }}</div>
+    <div class="unit-model">{{ u.modelo }} · {{ u.color }} · {{ u.orden }}</div>
+  </div>
+  <span class="pill-amber">{{ u.estado }}</span>
+</div>
+<div class="banner-amber">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" style="margin-top:2px; flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+  <div>
+    <div class="banner-amber-title">Bloqueada para empaque y embarque</div>
+    <p>La liberación posterior requiere disposición explícita de Calidad, reinspección conforme y cierre de los hallazgos abiertos.</p>
+  </div>
+</div>
+<div class="split-05">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Hallazgo de Calidad</h2>
+      <span class="card-meta">{{ u.numSerie }}</span>
+    </div>
+    <div id="hallazgos">
+      <div class="hallazgo-bloque">
+        <div class="two-col-05">
+          <div class="form-group">
+            <label class="form-label">Categoría <span class="req">*</span></label>
+            <select class="form-control h-cat">{% for cat in defectos %}<option>{{ cat }}</option>{% endfor %}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tipo de defecto <span class="req">*</span></label>
+            <select class="form-control h-tipo">{% for t in defectos['Funcional'] %}<option>{{ t }}</option>{% endfor %}</select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label">Causa del catálogo <span class="req">*</span></label>
+          <select class="form-control h-causa">{% for cod, nombre in causas %}<option value="{{ cod }}">{{ cod }} · {{ nombre }}</option>{% endfor %}</select>
+        </div>
+        <div class="two-col-05">
+          <div class="form-group">
+            <label class="form-label">Gravedad <span class="req">*</span></label>
+            <select class="form-control h-grav">{% for g in gravedades %}<option value="{{ g }}">{{ grav_txt[g] }}</option>{% endfor %}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Estado del hallazgo <span class="req">*</span></label>
+            <select class="form-control h-est">{% for e in estados_h %}<option>{{ e }}</option>{% endfor %}</select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label">Descripción <span class="req">*</span></label>
+          <textarea class="form-control h-desc" maxlength="500" placeholder="Qué se observó y cómo se verificó"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer-links">
+      <span id="contHallazgos">1 hallazgo · 1 unidad</span>
+      <span>
+        <a href="#" class="purple-link" id="quitarHallazgo" style="display:none;margin-right:12px;">− Quitar último</a>
+        <a href="#" class="purple-link" id="anadirHallazgo">+ Añadir otro hallazgo</a>
+      </span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Disposición de Calidad</h2>
+      <span class="card-meta">{{ u.estado }}</span>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Disposición final <span class="req">*</span></label>
+      <select class="form-control" id="disposicion">{% for d in disposiciones %}<option>{{ d }}</option>{% endfor %}</select>
+      <span style="font-size:10.5px; color:var(--text-muted); margin-top:3px;">En retrabajo / En retención / Scrap. Ninguna de estas opciones equivale a una liberación.</span>
+    </div>
+    <div class="form-group" style="margin-top:12px;">
+      <label class="form-label">Motivo de la disposición <span class="req">*</span></label>
+      <textarea class="form-control" id="motivo" maxlength="250" placeholder="Por qué se elige esta disposición"></textarea>
+    </div>
+    <div class="meta-field">
+      <div class="meta-field-label">Responsable</div>
+      <div class="meta-field-val">{{ usuario.nombre }} · {{ usuario.rol }}</div>
+    </div>
+    <div class="meta-field">
+      <div class="meta-field-label">Fecha y hora</div>
+      <div class="meta-field-val">{{ ahora.strftime('%d/%m/%Y · %H:%M') }}</div>
+    </div>
+  </div>
+</div>
+<div id="msgDisposicion" style="font-size:12.5px;font-weight:600;color:#fca5a5;min-height:18px;margin-top:10px;"></div>
+<div style="margin-top:12px;">
+  <a href="{{ url_for('calidad_bitacora', serie=u.numSerie) }}" class="purple-link" style="font-size:11.5px;">Ver movimientos de esta unidad en Bitácora →</a>
+</div>
+<div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px; flex-wrap:wrap; gap:12px;">
+  <a href="{{ url_for('calidad_verificaciones', serie=u.numSerie) }}" class="btn btn-dark">← Cancelar / Volver</a>
+  <button type="button" class="btn btn-green" id="guardarDisposicion">Guardar hallazgo y disposición</button>
+</div>
+{% if hallazgos %}
+<div class="card" style="margin-top:16px;">
+  <div class="card-header"><h3 class="card-title">Hallazgos ya registrados de esta unidad</h3><span class="card-meta">{{ hallazgos|length }}</span></div>
+  <div class="data-table-wrap"><table class="nova-table">
+    <thead><tr><th>Tipo</th><th>Causa</th><th>Gravedad</th><th>Estado</th><th>Descripción</th></tr></thead>
+    <tbody>{% for h in hallazgos %}<tr><td>{{ h.tipo }}</td><td>{{ h.causa }}</td><td>{{ h.gravedad }}</td><td>{{ h.estatus }}</td><td>{{ h.descripcion }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+<div class="ref-divider" id="catalogo">
+  <div style="font-size:10.5px; color:var(--text-muted); letter-spacing:0.05em; text-transform:uppercase;">REFERENCIA · CATÁLOGO Y AYUDA</div>
+  <h2 style="font-size:18px; font-weight:600; color:#ffffff; margin-top:2px;">Consulta sin interrumpir el registro</h2>
+  <div class="ref-grid">
+    <div class="card">
+      <h3 class="card-title" style="margin-bottom:12px;">Catálogo de defectos</h3>
+      {% for cat, tipos in defectos.items() %}
+      <div class="cat-item" {{ 'style="margin-bottom:0;"'|safe if loop.last }}>
+        <div class="cat-item-title">{{ cat }}</div>
+        <div class="cat-item-body">{{ tipos|join(' · ') }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px;">
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:12px;">Catálogo de causas</h3>
+        <div class="cause-list">{% for cod, nombre in causas %}<div>{{ cod }} · {{ nombre }}</div>{% endfor %}</div>
+      </div>
+      <div class="banner-purple">
+        <div class="banner-purple-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c77dff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>Después del retrabajo</span>
+        </div>
+        <p>Reinspeccionar y registrar un nuevo resultado. No sobrescribir la inspección original ni liberar con hallazgos abiertos.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const CATALOGO = {{ defectos|tojson }};
+  const cont = document.getElementById('hallazgos'), msg = document.getElementById('msgDisposicion');
+  function llenarTipos(bloque) {
+    const tipos = CATALOGO[bloque.querySelector('.h-cat').value] || [];
+    bloque.querySelector('.h-tipo').innerHTML = tipos.map(t => `<option>${t}</option>`).join('');
+  }
+  function enlazar(bloque) { bloque.querySelector('.h-cat').addEventListener('change', () => llenarTipos(bloque)); }
+  function refrescarContador() {
+    const n = cont.querySelectorAll('.hallazgo-bloque').length;
+    document.getElementById('contHallazgos').textContent = `${n} hallazgo${n > 1 ? 's' : ''} · 1 unidad`;
+    document.getElementById('quitarHallazgo').style.display = n > 1 ? 'inline' : 'none';
+  }
+  enlazar(cont.querySelector('.hallazgo-bloque'));
+  document.getElementById('anadirHallazgo').addEventListener('click', (e) => {
+    e.preventDefault();
+    const copia = cont.querySelector('.hallazgo-bloque').cloneNode(true);
+    copia.querySelector('.h-desc').value = '';
+    copia.style.cssText = 'border-top:1px dashed #6b21a8;padding-top:12px;margin-top:12px;';
+    cont.appendChild(copia); enlazar(copia); llenarTipos(copia); refrescarContador();
+  });
+  document.getElementById('quitarHallazgo').addEventListener('click', (e) => {
+    e.preventDefault();
+    const b = cont.querySelectorAll('.hallazgo-bloque'); if (b.length > 1) { b[b.length - 1].remove(); refrescarContador(); }
+  });
+  document.getElementById('guardarDisposicion').addEventListener('click', async () => {
+    const hallazgos = [...cont.querySelectorAll('.hallazgo-bloque')].map(b => ({
+      tipo: b.querySelector('.h-tipo').value, causa: b.querySelector('.h-causa').value, gravedad: b.querySelector('.h-grav').value,
+      estatus: b.querySelector('.h-est').value, descripcion: b.querySelector('.h-desc').value }));
+    msg.textContent = '';
+    const r = await fetch('{{ url_for("api_registrar_disposicion") }}', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ serie: '{{ u.numSerie }}', inspeccion: '{{ inspeccion }}', hallazgos,
+                             disposicion: document.getElementById('disposicion').value, motivo: document.getElementById('motivo').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = j.error || 'No se pudo guardar.'; return; }
+    window.location = j.redirect;
+  });
+</script>
+{% endblock %}
