@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova Sound — Cierre de turno</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='embarque.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shell.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    .kpi-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:14px 0; }
+    .kpi { background:#1d1d24; border:1px solid #4d1c66; border-radius:10px; padding:12px 14px; }
+    .kpi .k-l { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:#d8b4fe; }
+    .kpi .k-v { font-size:26px; font-weight:800; color:#fff; margin-top:4px; }
+    .kpi .k-s { font-size:11.5px; color:#a0a0b0; }
+    .kpi.alerta .k-v { color:#fca5a5; } .kpi.ok .k-v { color:#86efac; }
+    .lock-note { background:#241636; border:1px solid #632880; border-radius:8px; padding:10px 14px; font-size:12.5px; color:#e9d5ff; margin:10px 0; }
+    .f-input { background:#121216; color:#fff; border:1px solid #4d1c66; border-radius:6px; padding:8px 10px; font-family:inherit; width:100%; }
+    .msg-err { color:#fca5a5; font-weight:600; min-height:18px; margin-top:6px; }
+    .badge-est { display:inline-block; padding:2px 9px; border-radius:10px; font-size:11.5px; font-weight:700; }
+    .b-Pendiente { background:#78350f; color:#fde68a; } .b-Aprobada { background:#14532d; color:#bbf7d0; } .b-Rechazada { background:#7f1d1d; color:#fecaca; }
+  </style>
+</head>
+<body>
+  <div class="dashboard-container">
+  {% set nav_titulo = 'Cierre de turno | L1 / L2 / L3' %}{% set nav_activa = 'cierre' %}{% set nav_pagina = 'cierre_lista' %}{% include '_shell_top.html' %}
+  <div class="sub-header">
+    <span class="breadcrumb">Cierre de turno / {{ r.codigo }}</span>
+    <span class="sub-right"><span class="date-info">{{ fecha_larga }}</span>{% include '_menu_area.html' %}</span>
+  </div>
+  <main class="container">
+    <h1 class="page-title">{{ 'Resumen previo · ' if previa else 'Cierre · ' }}{{ r.codigo }}</h1>
+    <p class="page-sub">{{ r.turno.etiqueta }} · {{ r.fecha.strftime('%d/%m/%Y') }}{% if not previa %} · Cerrado por {{ r.cerro }} el {{ r.fechaGeneracion.strftime('%d/%m/%Y %H:%M') }}{% endif %}</p>
+
+    <div class="kpi-row">
+      <div class="kpi"><div class="k-l">Producción real</div><div class="k-v">{{ r.ProduccionTotal }}</div><div class="k-s">de {{ r.produccionObjetivo }} de objetivo</div></div>
+      <div class="kpi {{ 'ok' if r.variacion >= 0 else 'alerta' }}"><div class="k-l">Variación</div><div class="k-v">{{ '%+d'|format(r.variacion) }}</div><div class="k-s">{{ '%.0f'|format(r.cumplimiento) }}% de cumplimiento</div></div>
+      <div class="kpi ok"><div class="k-l">Aprobadas</div><div class="k-v">{{ r.aprobadas }}</div></div>
+      <div class="kpi"><div class="k-l">Empacadas</div><div class="k-v">{{ r.empacadas }}</div></div>
+      <div class="kpi {{ 'alerta' if r.retrabajo }}"><div class="k-l">En retrabajo</div><div class="k-v">{{ r.retrabajo }}</div></div>
+      <div class="kpi {{ 'alerta' if r.retenidas }}"><div class="k-l">En retención</div><div class="k-v">{{ r.retenidas }}</div></div>
+      <div class="kpi {{ 'alerta' if r.scrap }}"><div class="k-l">Scrap</div><div class="k-v">{{ r.scrap }}</div></div>
+    </div>
+    {% if previa and r.en_proceso %}<p class="cell-sub">Además hay {{ r.en_proceso }} unidad(es) de este turno todavía en prueba o inspección (no se cuentan en las categorías anteriores).</p>{% endif %}
+
+    {% if previa %}
+    <div class="filter-card">
+      <div class="filter-card-head"><div class="filter-title-wrap"><span class="filter-title">Cerrar el turno</span></div></div>
+      {% if puede_cerrar %}
+      <p class="cell-sub" style="margin:6px 0 10px;">Al cerrar, las cifras se guardan y <b>nadie las puede editar</b>. Si algo estuviera mal, se pide una corrección que autoriza un supervisor.</p>
+      <label class="f-label">Observaciones del líder (opcional)</label>
+      <textarea id="obs" class="f-input" rows="3" maxlength="500" placeholder="Paros, incidencias, comentarios del turno…"></textarea>
+      <div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn-consultar" id="btnCerrar">Cerrar turno y guardar reporte</button>
+        <a href="{{ url_for('cierre_lista') }}" class="btn-reset" style="text-decoration:none;display:inline-flex;align-items:center;">Volver</a>
+      </div>
+      <div class="msg-err" id="msgCerrar"></div>
+      {% else %}
+      <div class="lock-note">🔒 Tu rol ({{ usuario.rol }}) solo puede consultar. El cierre lo genera el líder de línea (Inspector) o un Gerente.</div>
+      <a href="{{ url_for('cierre_lista') }}" class="btn-reset" style="text-decoration:none;display:inline-flex;align-items:center;">Volver</a>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="lock-note">🔒 Este reporte está cerrado y no se puede modificar. Los cambios solo entran como corrección autorizada por un supervisor y quedan en el historial.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">
+      <a class="btn-consultar" style="text-decoration:none;" href="{{ url_for('cierre_pdf', id_reporte=r.id) }}">Descargar PDF</a>
+      <a class="btn-reset" style="text-decoration:none;display:inline-flex;align-items:center;" href="{{ url_for('cierre_lista') }}">Volver a cierres</a>
+    </div>
+    <div class="filter-card"><div class="filter-title">Observaciones</div><p style="margin-top:6px;">{{ r.observaciones or '—' }}</p></div>
+
+    {% if puede_cerrar %}
+    <div class="filter-card" style="margin-top:14px;">
+      <div class="filter-card-head"><div class="filter-title-wrap"><span class="filter-title">Solicitar una corrección</span></div></div>
+      <p class="cell-sub" style="margin:6px 0 10px;">Elige el dato, escribe el valor correcto y explica el motivo. Un supervisor distinto a ti la autoriza o la rechaza.</p>
+      <div class="filter-controls-row">
+        <div class="f-group"><label class="f-label">Dato a corregir</label>
+          <select class="f-select" id="cCampo">{% for k, v in campos.items() %}<option value="{{ k }}">{{ v[1] }}</option>{% endfor %}</select></div>
+        <div class="f-group" style="flex:1;"><label class="f-label">Valor correcto</label><input class="f-input" id="cValor" maxlength="500"></div>
+      </div>
+      <label class="f-label" style="margin-top:8px;display:block;">Motivo</label>
+      <textarea id="cMotivo" class="f-input" rows="2" maxlength="900" placeholder="Por qué cambia este dato"></textarea>
+      <div style="margin-top:10px;"><button type="button" class="btn-consultar" id="btnSolicitar">Enviar solicitud</button></div>
+      <div class="msg-err" id="msgSol"></div>
+    </div>
+    {% endif %}
+
+    <div class="filter-card" style="margin-top:14px;">
+      <div class="filter-card-head"><div class="filter-title-wrap"><span class="filter-title">Historial de correcciones</span><span class="reg-pill">{{ r.solicitudes|length }}</span></div></div>
+      <div class="table-card" style="margin-top:8px;">
+        <table>
+          <thead><tr><th>Dato</th><th>Anterior → nuevo</th><th>Solicitó</th><th>Motivo</th><th>Estado</th><th>Resolvió</th>{% if puede_autorizar %}<th>Acción</th>{% endif %}</tr></thead>
+          <tbody>
+            {% for s in r.solicitudes %}
+            <tr>
+              <td class="cell-main">{{ s.etiqueta }}</td>
+              <td>{{ s.valorAnterior }} → <b>{{ s.valorNuevo }}</b></td>
+              <td><div>{{ s.solicito }}</div><div class="cell-sub">{{ s.fechaSolicitud.strftime('%d/%m/%Y %H:%M') }}</div></td>
+              <td>{{ s.motivo }}</td>
+              <td><span class="badge-est b-{{ s.estado }}">{{ s.estado }}</span></td>
+              <td>{% if s.resolvio %}<div>{{ s.resolvio }}</div><div class="cell-sub">{{ s.fechaResolucion.strftime('%d/%m/%Y %H:%M') }}{% if s.comentarioResolucion %} · {{ s.comentarioResolucion }}{% endif %}</div>{% else %}—{% endif %}</td>
+              {% if puede_autorizar %}<td style="white-space:nowrap;">
+                {% if s.estado == 'Pendiente' %}
+                  {% if s.idSolicitante == usuario.id %}<span class="cell-sub">La autoriza otro supervisor</span>
+                  {% else %}<button type="button" class="btn-detalle" data-resolver="{{ s.id }}" data-aprobar="1">Autorizar</button>
+                  <button type="button" class="btn-detalle" data-resolver="{{ s.id }}" data-aprobar="0">Rechazar</button>{% endif %}
+                {% endif %}</td>{% endif %}
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align:center;padding:18px;">Este cierre no tiene correcciones.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </main>
+  <footer class="footer">
+    <div class="status-conn"><span class="dot-green"></span> Sistema conectado</div>
+    <div class="footer-links">
+      {% if puede('configuracion') %}<a href="{{ url_for('configuracion') }}">Configuración</a>{% endif %}
+      <a href="{{ url_for('logout') }}">Cerrar sesión</a>
+    </div>
+  </footer>
+  <script src="{{ url_for('static', filename='api.js') }}"></script>
+  <script>
+    async function enviar(url, datos) {
+      const r = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(datos) });
+      let j = {}; try { j = await r.json(); } catch (e) {}
+      return { ok: r.ok, j };
+    }
+    const $ = (id) => document.getElementById(id);
+    {% if previa %}
+    if ($('btnCerrar')) $('btnCerrar').addEventListener('click', async () => {
+      const { ok, j } = await enviar('{{ url_for("api_cierre_crear") }}', { fecha: '{{ r.fecha.isoformat() }}', idTurno: {{ r.turno.idTurno }}, observaciones: $('obs').value });
+      if (!ok) { $('msgCerrar').textContent = j.error || 'No se pudo cerrar el turno.'; return; }
+      window.location = j.redirect;
+    });
+    {% else %}
+    if ($('btnSolicitar')) $('btnSolicitar').addEventListener('click', async () => {
+      const { ok, j } = await enviar('{{ url_for("api_cierre_solicitar", id_reporte=r.id) }}', { campo: $('cCampo').value, valor: $('cValor').value, motivo: $('cMotivo').value });
+      if (!ok) { $('msgSol').textContent = j.error || 'No se pudo enviar la solicitud.'; return; }
+      window.location.reload();
+    });
+    document.querySelectorAll('[data-resolver]').forEach(b => b.addEventListener('click', async () => {
+      const aprobar = b.dataset.aprobar === '1';
+      let comentario = '';
+      if (!aprobar) { comentario = prompt('¿Por qué se rechaza la corrección?') || ''; if (!comentario.trim()) return; }
+      else if (!confirm('¿Autorizar esta corrección? El dato del cierre cambiará.')) return;
+      const { ok, j } = await enviar(`/api/cierre/correcciones/${b.dataset.resolver}/resolver`, { aprobar, comentario });
+      if (!ok) { alert(j.error || 'No se pudo resolver.'); return; }
+      window.location.reload();
+    }));
+    {% endif %}
+  </script>
+  {% include '_shell_js.html' %}
+  </div>
+</body>
+</html>

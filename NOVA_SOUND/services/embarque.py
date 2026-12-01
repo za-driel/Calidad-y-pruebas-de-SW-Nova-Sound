@@ -1,5 +1,10 @@
 """Embarque: consulta de envíos, alta de un envío con cajas cerradas y cambio de estado.
 
+Flujo del documento: elegir cliente -> ver sus pedidos pendientes -> leer el código de cada caja -> cada lectura se
+valida (caja cerrada, sin embarque previo, del cliente correcto y ninguna unidad bloqueada por Calidad) -> cerrar el
+embarque. Una caja bloqueada por Calidad deja una alerta para el supervisor en la bitácora (área Embarque).
+El servidor repite las validaciones al crear el envío, así que `Embarque.autorizado` solo vale 1 si pasaron todas.
+
 Un envío agrupa cajas 'Cerradas' de un mismo cliente:
   Pendiente  --registrar salida (guía)-->  Enviado  --confirmar-->  Entregado
 Fechas: Envio.fechaEnvio = fecha de registro del embarque; Envio.fechaEntrega = fecha de salida
@@ -11,7 +16,9 @@ from datetime import datetime, timedelta
 import config
 import db
 from services import ErrorNegocio
-from services.comun import auditar, codigo_caja, codigo_envio, mover_pieza, paginar, pagina_valida, parse_fecha
+from services.comun import (
+    auditar, codigo_caja, codigo_envio, mover_pieza, paginar, pagina_valida, parse_codigo_caja, parse_fecha,
+)
 
 _UN_DIA = timedelta(days=1)
 REALIZADO = (config.ENVIO_ENVIADO, config.ENVIO_ENTREGADO)
@@ -102,28 +109,129 @@ def cajas_disponibles():
     return filas
 
 
+# --------------------------------------------------------------------------- flujo guiado
+def cajas_cliente(id_cliente):
+    """Cajas cerradas sin embarque que contienen piezas de pedidos del cliente."""
+    return [c for c in cajas_disponibles() if c["idCliente"] == id_cliente]
+
+
+def clientes_con_cajas():
+    """Todos los clientes con cuántas cajas listas tienen (para el selector del paso 1)."""
+    listas = {}
+    for c in cajas_disponibles():
+        listas[c["idCliente"]] = listas.get(c["idCliente"], 0) + 1
+    return [{**c, "listas": listas.get(c["idCliente"], 0)} for c in clientes()]
+
+
+def pedidos_pendientes(id_cliente):
+    """Pedidos del cliente que aún no se embarcan completos, con lo que ya está listo para salir."""
+    ped = db.query(
+        "SELECT pe.idPedido AS idPedido, pe.Estado AS estado, pe.FechaCompromiso AS compromiso, "
+        "(SELECT COALESCE(SUM(d.CantidadSolicitada), 0) FROM DetallePedido d WHERE d.idPedido = pe.idPedido) AS solicitado "
+        "FROM Pedido pe WHERE pe.ClienteID = ? AND pe.Estado <> 'Cancelado' ORDER BY pe.idPedido", (id_cliente,))
+    if not ped:
+        return []
+    ids = tuple(p["idPedido"] for p in ped)
+    marcas = ",".join("?" for _ in ids)
+    embarcadas = {r["idPedido"]: int(r["n"]) for r in db.query(
+        f"SELECT d.idPedido AS idPedido, COUNT(*) AS n FROM Pieza p JOIN DetallePedido d ON d.idDetalle = p.idDetalle "
+        f"JOIN EstadoPieza e ON e.idEstado = p.idEstado WHERE e.Estado = ? AND d.idPedido IN ({marcas}) GROUP BY d.idPedido",
+        (config.EST_EMBARCADA, *ids))}
+    listas = {r["idPedido"]: r for r in db.query(
+        f"SELECT d.idPedido AS idPedido, COUNT(DISTINCT cx.id) AS cajas, COUNT(*) AS piezas FROM cajasAlmacen cx "
+        f"JOIN Pieza p ON p.idCajaAlmacen = cx.id JOIN DetallePedido d ON d.idDetalle = p.idDetalle "
+        f"WHERE cx.estatus = 'Cerrada' AND NOT EXISTS (SELECT 1 FROM Embarque em WHERE em.idCaja = cx.id) "
+        f"AND d.idPedido IN ({marcas}) GROUP BY d.idPedido", ids)}
+    out = []
+    for p in ped:
+        emb = embarcadas.get(p["idPedido"], 0)
+        if emb >= int(p["solicitado"]) and p["solicitado"]:
+            continue                                      # ya salió completo
+        lis = listas.get(p["idPedido"])
+        out.append({"idPedido": p["idPedido"], "folio": f"PED-{p['idPedido']:04d}", "estado": p["estado"],
+                    "solicitado": int(p["solicitado"]), "embarcadas": emb,
+                    "cajas_listas": int(lis["cajas"]) if lis else 0, "piezas_listas": int(lis["piezas"]) if lis else 0,
+                    "compromiso": p["compromiso"].strftime("%d/%m/%Y") if hasattr(p["compromiso"], "strftime") else str(p["compromiso"])})
+    return out
+
+
+def _caja_por_codigo(codigo):
+    id_caja = parse_codigo_caja(codigo)
+    if id_caja is None:
+        raise ErrorNegocio("El código de caja no es válido. Usa el formato CJ-AAAA-NNN.")
+    caja = db.query_one("SELECT id, fechaInicio, estatus FROM cajasAlmacen WHERE id = ?", (id_caja,))
+    if not caja:
+        raise ErrorNegocio(f"No existe la caja '{str(codigo).strip().upper()}'.", 404)
+    return caja
+
+
+def validar_caja(id_cliente, caja, usuario):
+    """Aplica las reglas de embarque a una caja. Devuelve sus datos o lanza ErrorNegocio (409)."""
+    codigo = codigo_caja(caja)
+    if caja["estatus"] != "Cerrada":
+        raise ErrorNegocio(f"La caja {codigo} está '{caja['estatus']}': solo se embarcan cajas cerradas.", 409)
+    if db.scalar("SELECT COUNT(*) FROM Embarque WHERE idCaja = ?", (caja["id"],)):
+        raise ErrorNegocio(f"La caja {codigo} ya tiene un embarque.", 409)
+    piezas = db.query(
+        "SELECT p.numSerie AS serie, e.Estado AS estado, c.idCliente AS idCliente, c.NombreCliente AS cliente, "
+        "pe.idPedido AS idPedido, m.Nombre AS modelo, "
+        "(SELECT COUNT(*) FROM HallazgoCalidad h JOIN InspeccionCalidad i ON i.id = h.idInspeccion "
+        " WHERE i.idPieza = p.idPieza AND h.estatus <> 'Cerrado') AS abiertos "
+        "FROM Pieza p JOIN EstadoPieza e ON e.idEstado = p.idEstado JOIN DetallePedido d ON d.idDetalle = p.idDetalle "
+        "JOIN Pedido pe ON pe.idPedido = d.idPedido JOIN Cliente c ON c.idCliente = pe.ClienteID "
+        "JOIN Modelo m ON m.id = d.idModelo WHERE p.idCajaAlmacen = ? ORDER BY p.idPieza", (caja["id"],))
+    if not piezas:
+        raise ErrorNegocio(f"La caja {codigo} no tiene unidades.", 409)
+    ajenas = {p["cliente"] for p in piezas if p["idCliente"] != id_cliente}
+    if ajenas:
+        raise ErrorNegocio(f"La caja {codigo} pertenece a otro cliente ({', '.join(sorted(ajenas))}).", 409)
+    bloqueadas = [p["serie"] for p in piezas if p["estado"] != config.EST_EMPACADA or p["abiertos"]]
+    if bloqueadas:
+        detalle = ", ".join(bloqueadas[:5]) + ("…" if len(bloqueadas) > 5 else "")
+        auditar("cajasAlmacen", caja["id"], "Alerta de embarque bloqueado", usuario["id"],
+                f"Unidades bloqueadas por Calidad: {detalle}", anterior="Cerrada", nuevo="Bloqueada", categoria="Embarque")
+        raise ErrorNegocio(
+            f"BLOQUEADA: la caja {codigo} tiene unidades bloqueadas por Calidad ({detalle}). "
+            "Se alertó al supervisor en la bitácora de Embarque.", 409)
+    return {"id": caja["id"], "codigo": codigo, "piezas": len(piezas), "modelo": piezas[0]["modelo"],
+            "pedidos": [f"PED-{i:04d}" for i in sorted({p["idPedido"] for p in piezas})]}
+
+
+def validar_lectura(datos, usuario):
+    """Lectura de una caja en la pantalla de embarque (la validación del paso 3)."""
+    id_cliente = _a_id(datos.get("cliente"), "cliente")
+    if not db.scalar("SELECT COUNT(*) FROM Cliente WHERE idCliente = ?", (id_cliente,)):
+        raise ErrorNegocio("El cliente no existe.", 404)
+    return validar_caja(id_cliente, _caja_por_codigo(datos.get("codigo")), usuario)
+
+
+def _a_id(v, nombre):
+    if isinstance(v, bool) or not str(v).isdigit():
+        raise ErrorNegocio(f"Selecciona un {nombre}.")
+    return int(v)
+
+
 def crear_envio(datos, usuario):
     ids = datos.get("cajas")
-    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
-        raise ErrorNegocio("Selecciona al menos una caja.")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        raise ErrorNegocio("Lee al menos una caja.")
+    id_cliente = _a_id(datos.get("cliente"), "cliente")
     ids = sorted(set(ids))
-    disp = {c["id"]: c for c in cajas_disponibles()}
-    faltan = [i for i in ids if i not in disp]
-    if faltan:
-        raise ErrorNegocio("Hay cajas que no están cerradas o ya tienen embarque (ID: " + ", ".join(map(str, faltan)) + ").", 409)
-    clientes_ = {disp[i]["idCliente"] for i in ids}
-    if len(clientes_) != 1:
-        raise ErrorNegocio("Un envío solo puede llevar cajas de un mismo cliente.", 409)
+    for i in ids:                                         # se repiten las validaciones: no se confía en la pantalla
+        caja = db.query_one("SELECT id, fechaInicio, estatus FROM cajasAlmacen WHERE id = ?", (i,))
+        if not caja:
+            raise ErrorNegocio(f"No existe la caja con ID {i}.", 404)
+        validar_caja(id_cliente, caja, usuario)
     ahora = datetime.now()
     with db.transaction():
         id_envio = db.insert("Envio", "id", {
-            "idCliente": clientes_.pop(), "estado": config.ENVIO_PENDIENTE, "fechaEnvio": ahora,
+            "idCliente": id_cliente, "estado": config.ENVIO_PENDIENTE, "fechaEnvio": ahora,
             "fechaEntrega": None, "guia": ""})
         for i in ids:
             db.insert("Embarque", "id", {"idEnvio": id_envio, "idCaja": i, "autorizado": 1})
             db.insert("DisposicionCaja", "id", {
                 "idCaja": i, "origen": "Almacén", "destino": "Embarque", "fechaMovimiento": ahora, "idUsuario": usuario["id"]})
-        auditar("Envio", id_envio, "Registrar embarque", usuario["id"], f"{len(ids)} caja(s)",
+        auditar("Envio", id_envio, "Registrar embarque", usuario["id"], f"{len(ids)} caja(s) validadas",
                 anterior="", nuevo=config.ENVIO_PENDIENTE, categoria="Embarque")
     return {"idEnvio": id_envio, "folio": codigo_envio(id_envio), "cajas": len(ids)}
 

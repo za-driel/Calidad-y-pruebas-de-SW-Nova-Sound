@@ -38,3 +38,47 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Inspeccion_Pieza')
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Embarque_Caja')
     CREATE INDEX IX_Embarque_Caja ON [Embarque]([idCaja]);
 GO
+
+/* 5) Cierre de turno: el reporte pasa a ser UNO por turno y día (antes se pensó por fila de ProduccionTurno),
+      se agrega el total de unidades empacadas y la tabla de solicitudes de corrección. */
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('ReporteTurno') AND name = 'idProduccionTurno' AND is_nullable = 0)
+    ALTER TABLE [ReporteTurno] ALTER COLUMN [idProduccionTurno] INT NULL;
+IF COL_LENGTH('ReporteTurno', 'idTurno') IS NULL
+    ALTER TABLE [ReporteTurno] ADD [idTurno] INT NULL;
+IF COL_LENGTH('ReporteTurno', 'fechaTurno') IS NULL
+    ALTER TABLE [ReporteTurno] ADD [fechaTurno] DATE NULL;
+IF COL_LENGTH('ReporteTurno', 'empacadas') IS NULL
+    ALTER TABLE [ReporteTurno] ADD [empacadas] INT NOT NULL CONSTRAINT DF_ReporteTurno_empacadas DEFAULT 0;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_ReporteTurno_TurnoFecha')
+    CREATE UNIQUE INDEX UX_ReporteTurno_TurnoFecha ON [ReporteTurno]([fechaTurno], [idTurno]) WHERE [fechaTurno] IS NOT NULL;
+GO
+
+IF OBJECT_ID('SolicitudCorreccion', 'U') IS NULL
+BEGIN
+CREATE TABLE SolicitudCorreccion (
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    idReporte INT NOT NULL,
+    idSolicitante INT NOT NULL,
+    campo VARCHAR(30) NOT NULL,
+    valorAnterior VARCHAR(255) NOT NULL,
+    valorNuevo VARCHAR(255) NOT NULL,
+    motivo NVARCHAR(MAX) NOT NULL,
+    estado VARCHAR(12) NOT NULL DEFAULT 'Pendiente',
+    fechaSolicitud DATETIME NOT NULL,
+    idResuelve INT NULL,
+    fechaResolucion DATETIME NULL,
+    comentarioResolucion NVARCHAR(MAX) NULL,
+    CONSTRAINT CHK_SolCorr_Estado CHECK (estado IN ('Pendiente', 'Aprobada', 'Rechazada')),
+    CONSTRAINT FK_SolCorr_Reporte FOREIGN KEY (idReporte) REFERENCES ReporteTurno(id),
+    CONSTRAINT FK_SolCorr_Solicita FOREIGN KEY (idSolicitante) REFERENCES Usuario(id),
+    CONSTRAINT FK_SolCorr_Resuelve FOREIGN KEY (idResuelve) REFERENCES Usuario(id)
+);
+END
+GO
+
+/* 6) Índice para el avance del turno en Ensamble. */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_ProduccionTurno_FechaTurno')
+    CREATE INDEX IX_ProduccionTurno_FechaTurno ON [ProduccionTurno]([fecha], [idTurno], [idLinea]);
+GO

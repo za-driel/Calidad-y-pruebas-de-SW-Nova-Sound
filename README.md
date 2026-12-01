@@ -144,7 +144,7 @@ Para apagarlo: en PowerShell presiona **Ctrl + C**.
 | `sofia.herrera@novasound.mx` | `Demo1234` | Inspector | Pruebas, Calidad |
 
 (Hay más usuarios demo: `ana.torres`, `carlos.mendoza`, `jorge.salazar` — Operadores — y `diego.castillo` — Inspector — todos `@novasound.mx` con clave `Demo1234`.)
-El campo de acceso acepta **usuario o correo**. Quien se registre desde la pantalla de inicio queda como **Operador**; el Gerente cambia los roles en **Configuración**.
+El campo de acceso acepta **usuario o correo**. El registro público está **cerrado** (solo existe mientras la BD no tenga usuarios, para crear al primer Gerente). Las cuentas nuevas, los cambios de rol y de contraseña los hace un **Gerente** en **Configuración**; el rol se relee de la BD en cada petición, así que un cambio aplica de inmediato.
 Cambia la clave `Admin1` antes de usar el sistema fuera de pruebas.
 
 ---
@@ -185,10 +185,10 @@ Cambia la clave `Admin1` antes de usar el sistema fuera de pruebas.
 - **Login / registro**: contraseña con hash; el correo se guarda en `Usuario.Usuario`, el nombre en `Usuario.Nombre` (columna nueva).
 - **Crear orden**: crea `Cliente` (si es nuevo) + `Pedido` + `DetallePedido` + una `OrdenProduccion` por producto. Todas las órdenes de un pedido comparten **lote** (`LT-AAMMDD-NNN`). Código de orden mostrado: `OP-AAMMDD-<idOrden>`.
 - **Órdenes / Detalles**: listados paginados (5 por página) con filtros (cliente, lote, estado, fechas).
-- **Gráfico global**: 4 pestañas (colores, estados, turnos, estimaciones) + filtro de fechas + Excel.
+- **Gráfico global**: 4 pestañas (colores, estados, turnos, estimaciones) + filtro de fechas + PDF.
 - **Gráfico por pedido**: busca por lote; % = piezas *Empacada/Embarcada* ÷ cantidad solicitada.
 - **Ensamble – registro**: valida orden en proceso y que no se sobreproduzca; crea `Produccion`, **una `Pieza` por unidad con número de serie** (`NSP-AAMMDD-00001`), sus `Ensamble` y actualiza `ProduccionTurno`. Al completar el objetivo la orden pasa a *Finalizado*.
-- **Ensamble – histórico**: filtro por turno/fecha y reporte Excel.
+- **Ensamble – histórico**: filtro por turno/fecha y reporte PDF.
 - **Configuración**: cambia el rol de un usuario (con auditoría y sin dejar el sistema sin Gerente); la línea activa vive en la sesión.
 - **Inicio (Calidad Final)**: resumen del turno actual desde `InspeccionCalidad` y `Pieza`.
 
@@ -238,3 +238,33 @@ de `nova_sound.sql` (`tests/sqlite_bd.py`). Validan la lógica y las pantallas, 
 | Calidad | Identificación con lista de lotes ya probados y lista de series del lote (al elegirla se llenan los datos). |
 
 Nuevo requisito: `reportlab` (PDF). Instalar con `python -m pip install -r requirements.txt`.
+
+
+## Cambios (30-nov-2026)
+| Área | Cambio |
+|---|---|
+| Cierre de turno (`/cierre`) | Módulo nuevo: resumen real vs objetivo, un cierre por turno y fecha, solo cuando el turno ya terminó, inmutable una vez guardado. Las correcciones se piden con motivo y las autoriza un **supervisor distinto** de quien las solicita. Documento en **PDF**. |
+| Pruebas | Una prueba fallida pide destino (**Retrabajo** o **Scrap**) y observaciones. Scrap exige la clave de un supervisor (el Gerente se autoriza solo). |
+| Calidad | Retención y Scrap exigen autorización de supervisor; queda en `Auditoria` y `DisposicionPieza`. |
+| Pedidos | Pasan a *Finalizado* al completarse todas sus órdenes. |
+| Embarque | Flujo guiado: cliente → pedidos pendientes → lectura de cajas (valida cerrada, del cliente, sin hallazgos) → cerrar embarque. Una caja bloqueada genera alerta en bitácora. |
+| Dashboard | El Operador ya no ve la tarjeta "Nueva inspección" (NF-01). |
+| Ensamble | Tarjeta "Avance del turno" real vs objetivo (`OBJETIVO_TURNO_LINEA` en `config.py`, hoy 60, valor de ejemplo). |
+| Reportes | Solo **PDF** (se quitó Excel y `openpyxl`). |
+| Estilo | Tablas en negro con letra blanca (`static/tablas.css`; excluir una con la clase `sin-tema-negro`). |
+
+**Roles:** Líder de línea = Inspector; Supervisor = Gerente (`config.ROLES_LIDER`, `config.ROLES_SUPERVISOR`).
+
+**Para actualizar tu instalación:** vuelve a ejecutar `sql/01_migracion.sql` en SSMS (agrega columnas a `ReporteTurno` y la tabla `SolicitudCorreccion`), y si quieres datos demo nuevos: `python seed_demo.py --forzar`. Pruebas nuevas: `tests/test_cambios.py`.
+
+
+## Cambios (30-nov-2026, 2.ª tanda)
+| Área | Cambio |
+|---|---|
+| Configuración | Nuevas tarjetas **Alta de usuario**, **Cambiar contraseña** y lista de usuarios (solo Gerente). La contraseña no se guarda en la bitácora (Categoría *Seguridad*). Se quitó la opción "Sonido de alerta" (no hacía nada). |
+| Acceso | Registro público cerrado; el rol del usuario se vuelve a leer de la BD en cada petición. |
+| Pie de página | Muestra el turno real (`T1 · 05:00–14:00`) calculado desde la tabla `Turno`. |
+| Etiqueta de caja | Códigos de barras **Code128** reales (`services/codigo128.py`, SVG). El botón *Imprimir* registra "Etiqueta impresa" y el histórico de Empaque muestra la columna **Etiqueta**. |
+| Seed | `python seed_demo.py` ahora genera ≥50 registros en las tablas de movimiento (80 pedidos, 53 usuarios, 71 clientes, ~860 piezas, 111 cajas, 55 envíos, 60 cierres…). `--ligero` conserva la carga corta de ~100 piezas. |
+
+**Limitaciones conocidas** (el esquema no tiene dónde guardarlos): dirección del almacén destino, peso/volumen de la caja y ubicación física en almacén. La etiqueta lo indica como "No registrada". Las solicitudes de corrección ya muestran valor anterior → nuevo en el detalle del cierre. Siguen pendientes CSRF y límite de intentos de login.

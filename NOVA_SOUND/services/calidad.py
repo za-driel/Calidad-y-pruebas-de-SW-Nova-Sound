@@ -15,12 +15,13 @@ import config
 import db
 from services import ErrorNegocio
 from services.comun import (
-    auditar, codigo_caja, codigo_envio, codigo_inspeccion, mover_pieza, paginar, pagina_valida, parse_fecha,
+    auditar, autorizar, codigo_caja, codigo_envio, codigo_inspeccion, mover_pieza, paginar, pagina_valida, parse_fecha,
     pieza_o_error, porcentaje, turnos, ventana_turno,
 )
 
 CONFORME, NO_CONFORME = "Conforme", "No conforme"
-ACCIONES = ["Registrar inspección", "Registrar hallazgo", "Registrar disposición", "Liberar unidad", "Cerrar hallazgo"]
+ACCIONES = ["Registrar inspección", "Registrar hallazgo", "Registrar disposición", "Autorizar disposición", "Liberar unidad",
+            "Cerrar hallazgo"]
 _APROBADAS = (config.EST_APROBADA, config.EST_EMPACADA, config.EST_EMBARCADA)
 _TIPOS = {t for lista in config.CATALOGO_DEFECTOS.values() for t in lista}
 _CAUSAS = dict(config.CATALOGO_CAUSAS)
@@ -223,6 +224,10 @@ def registrar_disposicion(datos, usuario):
     motivo = str(datos.get("motivo") or "").strip()
     if not motivo:
         raise ErrorNegocio("Escribe el motivo de la disposición.")
+    # Retención y Scrap exigen validación de un supervisor (un Gerente se autoriza solo; los demás dan su clave).
+    autorizo = None
+    if disposicion in config.DISPOSICIONES_AUTORIZADAS:
+        autorizo = autorizar(usuario, datos.get("clave"), f"La disposición '{disposicion}'")
     hallazgos = datos.get("hallazgos")
     if not isinstance(hallazgos, list) or not hallazgos:
         raise ErrorNegocio("Documenta al menos un hallazgo.")
@@ -258,10 +263,15 @@ def registrar_disposicion(datos, usuario):
                 "gravedad": grav, "estatus": est})
             auditar("Pieza", p["idPieza"], "Registrar hallazgo", uid, f"HAL-{id_h}: {tipo} ({grav})",
                     anterior="", nuevo=est, categoria="Calidad")
-        mover_pieza(p, disposicion, uid, motivo)
-        auditar("Pieza", p["idPieza"], "Registrar disposición", uid, motivo,
+        mover_pieza(p, disposicion, uid, motivo + (f" · Autorizó: {autorizo['nombre']}" if autorizo else ""))
+        auditar("Pieza", p["idPieza"], "Registrar disposición", uid,
+                motivo + (f" · Autorizó: {autorizo['nombre']}" if autorizo else ""),
                 anterior=anterior, nuevo=disposicion, categoria="Calidad")
-    return {"serie": p["numSerie"], "estado": disposicion, "hallazgos": len(limpios), "idInspeccion": insp["id"]}
+        if autorizo:
+            auditar("Pieza", p["idPieza"], "Autorizar disposición", autorizo["id"],
+                    f"{disposicion} solicitado por {usuario['nombre']}", anterior=anterior, nuevo=disposicion, categoria="Calidad")
+    return {"serie": p["numSerie"], "estado": disposicion, "hallazgos": len(limpios), "idInspeccion": insp["id"],
+            "autorizo": autorizo["nombre"] if autorizo else None}
 
 
 # =========================================================================== historial

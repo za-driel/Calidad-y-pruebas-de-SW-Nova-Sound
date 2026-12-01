@@ -59,6 +59,8 @@ def responder(sql, params=()):
         return [{"modelo": "NS-PRO", "color": "Azul", "total": 230}, {"modelo": "NS-PRO", "color": "Negro", "total": 200}]
     if "FROM Pedido p" in s and "GROUP BY Estado" in s:
         return [{"estado": "En proceso", "n": 3}]
+    if "FROM ProduccionTurno pt JOIN OrdenProduccion" in s or "FROM ProduccionTurno pt WHERE NOT EXISTS" in s:
+        return []
     if "FROM ProduccionTurno pt" in s:
         return [{"idTurno": 1, "obj": 100, "real": 80, "modelo": "NS-PRO", "total": 140}]
     if "SUM(o.CantidadObjetivo)" in s:
@@ -86,7 +88,7 @@ def responder_scalar(sql, params=()):
         return 12
     if "FROM Usuario WHERE" in s:
         return 0
-    if "FROM Usuario WITH" in s:
+    if "FROM Usuario WITH" in s or s == "SELECT COUNT(*) FROM Usuario":
         return 1
     if "SELECT idLinea FROM Linea" in s:
         return 1
@@ -219,11 +221,10 @@ def test_cambiar_rol(sesion):
     assert sesion.post("/api/configuracion/rol", json={"idUsuario": 1, "nivel": 3}).status_code == 200
 
 
-def test_registro_valida(cli):
-    r = cli.post("/register", data={"nombre": "X", "email": "malo", "password": "12345678"})
-    assert r.status_code == 400 and "correo" in r.get_data(as_text=True)
-    r = cli.post("/register", data={"nombre": "X", "email": "x@y.com", "password": "corta"})
-    assert "8 caracteres" in r.get_data(as_text=True)
+def test_registro_publico_cerrado(cli):
+    """Con usuarios ya creados el registro público se rechaza (el alta la hace un Gerente)."""
+    r = cli.post("/register", data={"nombre": "X", "email": "x@y.com", "password": "12345678"})
+    assert r.status_code == 403 and "Alta de usuarios" in r.get_data(as_text=True)
 
 
 def test_sintaxis_tsql():

@@ -34,6 +34,7 @@
 
         <!-- FORMULARIO: CREAR USUARIO (A la izquierda, oculto hasta deslizar) -->
         <div class="form-container sign-up-container">
+            {% if sin_usuarios %}
             <form action="/register" method="POST">
                 <h1>Crear Cuenta</h1>
                 <span class="subtitle">REGISTRA TUS DATOS</span>
@@ -56,6 +57,17 @@
 
                 <button type="submit" class="btn-submit">REGISTRARSE</button>
             </form>
+            {% else %}
+            <form onsubmit="return false;">
+                <h1>Alta de usuarios</h1>
+                <span class="subtitle">SOLO GERENCIA</span>
+                <p class="system-desc" style="color:#555; text-align:center;">
+                    Las cuentas nuevas las da de alta un <strong>Gerente</strong> desde
+                    <em>Configuración &rarr; Usuarios</em>. Pide tu usuario y contraseña a Gerencia.
+                </p>
+                <button type="button" class="btn-submit" onclick="document.getElementById('btnShowLogin').click()">VOLVER A INICIAR SESIÓN</button>
+            </form>
+            {% endif %}
         </div>
 
         <!-- CÍRCULO DESLIZANTE CON EL LOGO Y DESCRIPCIÓN -->
@@ -76,7 +88,7 @@
                         <strong>Sistema de Gestión de Producción, Calidad y Trazabilidad de Bocinas Bluetooth</strong><br><br>
                         Accede con tu cuenta individual asignada para registrar operaciones, consultar lotes de empaque y gestionar el flujo de embarque.
                     </p>
-                    <button type="button" class="btn-ghost" id="btnShowRegister">CREAR USUARIO</button>
+                    <button type="button" class="btn-ghost" id="btnShowRegister">{{ "CREAR USUARIO" if sin_usuarios else "¿SIN CUENTA?" }}</button>
                 </div>
 
                 <!-- Panel izquierdo -->

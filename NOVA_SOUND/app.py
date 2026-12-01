@@ -8,13 +8,15 @@ import config
 import db
 from auth import modulo_requerido, usuario_actual
 from services import ErrorNegocio, dashboard as svc_dashboard, ensamble as svc_ensamble
-from services import calidad as svc_calidad, embarque as svc_embarque, empaque as svc_empaque, pruebas as svc_pruebas
+from services import cierre as svc_cierre, calidad as svc_calidad, embarque as svc_embarque, empaque as svc_empaque, pruebas as svc_pruebas
 from services import produccion as svc_prod, usuarios as svc_usuarios, inicio as svc_inicio
+from services.codigo128 import codigo128_svg
 from services.comun import lineas, modelos, ventana_paginas, turnos, turno_actual
 
 app = Flask(__name__)
 app.config.from_object(config)
 app.teardown_appcontext(db.close_db)
+app.jinja_env.globals["codigo128"] = codigo128_svg
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
@@ -27,6 +29,15 @@ def _puede(u, modulo):
         return False
     permitidos = config.PERMISOS.get(modulo)
     return permitidos is None or u["rol"] in permitidos
+
+
+def _turno_pie():
+    """Texto del pie de página: turno en curso con su horario (p. ej. «T1 · 05:00–14:00»)."""
+    try:
+        t = turno_actual()
+        return f"{t['corto']} · {t['HorarioInicio'].strftime('%H:%M')}–{t['HorarioFin'].strftime('%H:%M')}"
+    except Exception:
+        return "Turno"
 
 
 @app.context_processor
@@ -44,6 +55,7 @@ def contexto():
         "ventana_paginas": ventana_paginas,
         "filtros": request.args,
         "puede": lambda modulo: _puede(u, modulo),
+        "turno_pie": _turno_pie,
         "reloj_turnos": lambda: [{"corto": t["corto"], "ini": t["HorarioInicio"].strftime("%H:%M"),
                                   "fin": t["HorarioFin"].strftime("%H:%M")} for t in turnos()],
     }
@@ -88,7 +100,7 @@ def _filtros(*campos):
 def index():
     if usuario_actual():
         return redirect(url_for("dashboard"))
-    return render_template("index.html")
+    return render_template("index.html", sin_usuarios=not svc_usuarios.hay_usuarios())
 
 
 def _abrir_sesion(u):
@@ -100,7 +112,8 @@ def _abrir_sesion(u):
 def login():
     u = svc_usuarios.autenticar(request.form.get("email"), request.form.get("password"))
     if not u:
-        return render_template("index.html", error="Correo o contraseña incorrectos.", modo="login"), 401
+        return render_template("index.html", error="Correo o contraseña incorrectos.", modo="login",
+                               sin_usuarios=not svc_usuarios.hay_usuarios()), 401
     _abrir_sesion(u)
     return redirect(url_for("dashboard"))
 
@@ -110,7 +123,8 @@ def register():
     try:
         u = svc_usuarios.registrar(request.form.get("nombre"), request.form.get("email"), request.form.get("password"))
     except ErrorNegocio as e:
-        return render_template("index.html", error=e.mensaje, modo="registro"), e.status
+        return render_template("index.html", error=e.mensaje, modo="registro",
+                               sin_usuarios=not svc_usuarios.hay_usuarios()), e.status
     _abrir_sesion(u)
     return redirect(url_for("dashboard"))
 
@@ -227,9 +241,11 @@ def documento_pedido():
 @app.route("/ensamble/registro")
 @modulo_requerido("ensamble")
 def ensamble_registro():
+    todas = lineas()
+    linea = next((l for l in todas if l["NombreLinea"] == session.get("linea", "L-01")), todas[0] if todas else None)
     return render_template(
-        "ensamble_registro.html",
-        turnos=turnos(), lineas=lineas(), turno_actual=turno_actual(),
+        "ensamble_registro.html", avance=svc_ensamble.avance_turno(turno_actual()["idTurno"], linea["idLinea"]) if linea else None,
+        turnos=turnos(), lineas=todas, turno_actual=turno_actual(),
         ultimos=svc_ensamble.ultimos_registros(), ordenes=svc_ensamble.ordenes_activas(),
         orden_sel=request.args.get("orden", "").strip().upper(),
     )
@@ -256,6 +272,16 @@ def api_orden():
     if not o:
         raise ErrorNegocio("No se encontró esa orden.", 404)
     return jsonify({k: o[k] for k in ("codigo", "lote", "cliente", "modelo", "color", "objetivo", "producido", "pendiente", "estado")})
+
+
+@app.route("/api/ensamble/avance")
+@modulo_requerido("ensamble")
+def api_avance_turno():
+    try:
+        id_turno, id_linea = int(request.args.get("turno", "")), int(request.args.get("linea", ""))
+    except ValueError:
+        raise ErrorNegocio("Indica el turno y la línea.")
+    return jsonify(svc_ensamble.avance_turno(id_turno, id_linea))
 
 
 @app.route("/api/ensamble/registros", methods=["POST"])
@@ -450,6 +476,12 @@ def api_empaque_liberar(id_caja):
     return jsonify(r)
 
 
+@app.route("/api/empaque/cajas/<int:id_caja>/impresa", methods=["POST"])
+@modulo_requerido("empaque")
+def api_empaque_impresa(id_caja):
+    return jsonify(svc_empaque.registrar_impresion(id_caja, usuario_actual()))
+
+
 @app.route("/api/empaque/reapertura", methods=["POST"])
 @modulo_requerido("empaque")
 def api_empaque_reabrir():
@@ -465,7 +497,19 @@ def embarque():
     f = _filtros("estado", "desde", "hasta", "cliente", "q")
     filas, info, cont = svc_embarque.consulta(f, request.args.get("page"))
     return render_template("embarque.html", filas=filas, info=info, cont=cont, clientes=svc_embarque.clientes(),
-                           disponibles=svc_embarque.cajas_disponibles())
+                           clientes_envio=svc_embarque.clientes_con_cajas())
+
+
+@app.route("/api/embarque/cliente/<int:id_cliente>/pedidos")
+@modulo_requerido("embarque")
+def api_embarque_pedidos(id_cliente):
+    return jsonify(pedidos=svc_embarque.pedidos_pendientes(id_cliente), cajas_listas=len(svc_embarque.cajas_cliente(id_cliente)))
+
+
+@app.route("/api/embarque/validar-caja", methods=["POST"])
+@modulo_requerido("embarque")
+def api_embarque_validar():
+    return jsonify(svc_embarque.validar_lectura(_json(), usuario_actual()))
 
 
 @app.route("/api/embarque/envios", methods=["POST"])
@@ -486,6 +530,65 @@ def api_embarque_estado(id_envio):
     return jsonify(svc_embarque.cambiar_estado(id_envio, _json(), usuario_actual()))
 
 
+# --------------------------------------------------------------------------- cierre de turno
+def _cierre_ctx():
+    u = usuario_actual()
+    return {"puede_cerrar": u["rol"] in config.ROLES_LIDER, "puede_autorizar": u["rol"] in config.ROLES_SUPERVISOR}
+
+
+@app.route("/cierre")
+@modulo_requerido("cierre")
+def cierre_lista():
+    filas, info = svc_cierre.listar(_filtros("desde", "hasta", "turno"), request.args.get("page"))
+    return render_template("cierre.html", filas=filas, info=info, pendientes=svc_cierre.pendientes_de_cierre(), turnos=turnos(),
+                           solicitudes=svc_cierre.solicitudes_pendientes(), **_cierre_ctx())
+
+
+@app.route("/cierre/nuevo")
+@modulo_requerido("cierre")
+def cierre_nuevo():
+    fecha = svc_cierre._fecha(request.args.get("fecha"))
+    r = svc_cierre.resumen(fecha, request.args.get("turno"))
+    previo = svc_cierre._cierre_de(fecha, r["turno"]["idTurno"])
+    if previo:
+        return redirect(url_for("cierre_detalle", id_reporte=previo["id"]))
+    return render_template("cierre_detalle.html", r=r, previa=True, **_cierre_ctx())
+
+
+@app.route("/cierre/<int:id_reporte>")
+@modulo_requerido("cierre")
+def cierre_detalle(id_reporte):
+    return render_template("cierre_detalle.html", r=svc_cierre.reporte(id_reporte), previa=False, campos=svc_cierre.CAMPOS,
+                           **_cierre_ctx())
+
+
+@app.route("/cierre/<int:id_reporte>/pdf")
+@modulo_requerido("cierre")
+def cierre_pdf(id_reporte):
+    r = svc_cierre.reporte(id_reporte)
+    return _pdf(svc_cierre.documento(id_reporte), f"{r['codigo']}.pdf")
+
+
+@app.route("/api/cierre", methods=["POST"])
+@modulo_requerido("cierre")
+def api_cierre_crear():
+    r = svc_cierre.cerrar(_json(), usuario_actual())
+    r["redirect"] = url_for("cierre_detalle", id_reporte=r["idReporte"])
+    return jsonify(r), 201
+
+
+@app.route("/api/cierre/<int:id_reporte>/correcciones", methods=["POST"])
+@modulo_requerido("cierre")
+def api_cierre_solicitar(id_reporte):
+    return jsonify(svc_cierre.solicitar_correccion(id_reporte, _json(), usuario_actual())), 201
+
+
+@app.route("/api/cierre/correcciones/<int:id_solicitud>/resolver", methods=["POST"])
+@modulo_requerido("cierre")
+def api_cierre_resolver(id_solicitud):
+    return jsonify(svc_cierre.resolver(id_solicitud, _json(), usuario_actual()))
+
+
 # --------------------------------------------------------------------------- configuración
 @app.route("/configuracion")
 @modulo_requerido("configuracion")
@@ -498,9 +601,26 @@ def configuracion():
 def api_cambiar_rol():
     d = _json()
     u = svc_usuarios.cambiar_rol(d.get("idUsuario"), d.get("nivel"), usuario_actual()["id"])
-    if u["id"] == usuario_actual()["id"]:          # si se cambió su propio rol, actualiza la sesión
-        session["usuario"] = {**usuario_actual(), "rol": u["rol"]}
     return jsonify(id=u["id"], rol=u["rol"])
+
+
+@app.route("/api/configuracion/usuarios", methods=["POST"])
+@modulo_requerido("configuracion")
+def api_crear_usuario():
+    u = svc_usuarios.crear(_json(), usuario_actual()["id"])
+    return jsonify(id=u["id"], nombre=u["nombre"], email=u["email"], rol=u["rol"]), 201
+
+
+@app.route("/api/configuracion/password", methods=["POST"])
+@modulo_requerido("configuracion")
+def api_cambiar_password():
+    d = _json()
+    uid = d.get("idUsuario")
+    try:
+        uid = int(uid)
+    except (TypeError, ValueError):
+        raise ErrorNegocio("Usuario no válido.")
+    return jsonify(svc_usuarios.cambiar_password(uid, d.get("password"), usuario_actual()["id"]))
 
 
 @app.route("/api/configuracion/linea", methods=["POST"])

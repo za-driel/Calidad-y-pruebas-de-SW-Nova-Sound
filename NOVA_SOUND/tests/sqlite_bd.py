@@ -29,7 +29,14 @@ def _esquema():
         cuerpo = cuerpo.replace("INT IDENTITY(1,1) PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
         cuerpo = cuerpo.replace("NVARCHAR(MAX)", "TEXT")
         tablas.append(f"CREATE TABLE {m.group(1)} ({cuerpo});")
+    tablas = [t.replace("idProduccionTurno INT NOT NULL", "idProduccionTurno INT") if t.startswith("CREATE TABLE ReporteTurno") else t
+              for t in tablas]                                                   # sql/01_migracion.sql (5)
     tablas.append("ALTER TABLE Usuario ADD COLUMN Nombre VARCHAR(255);")   # sql/01_migracion.sql
+    for col in ("idTurno INT", "fechaTurno DATE", "empacadas INT NOT NULL DEFAULT 0"):
+        tablas.append(f"ALTER TABLE ReporteTurno ADD COLUMN {col};")
+    mig = open(os.path.join(RAIZ, "sql", "01_migracion.sql"), encoding="utf-8-sig").read()
+    for m in re.finditer(r"CREATE TABLE (\w+) \((.*?)\n\);", mig, re.S):         # tablas nuevas de la migración
+        tablas.append(f"CREATE TABLE {m.group(1)} ({m.group(2).replace('INT IDENTITY(1,1) PRIMARY KEY', 'INTEGER PRIMARY KEY AUTOINCREMENT').replace('NVARCHAR(MAX)', 'TEXT')});")
     return tablas
 
 

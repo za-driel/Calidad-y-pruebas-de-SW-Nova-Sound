@@ -28,7 +28,7 @@ def test_poblar_demo_100_piezas():
     with bd_en_memoria() as b:
         with app.app_context():
             seed_demo.asegurar_admin()
-            r = seed_demo.poblar_demo()
+            r = seed_demo.poblar_demo(volumen=False)
             assert r["piezas"] == 100 and r["pedidos"] == 8
             estados = {x["Estado"]: x["n"] for x in b.query(
                 "SELECT e.Estado, COUNT(*) AS n FROM Pieza p JOIN EstadoPieza e ON e.idEstado = p.idEstado GROUP BY e.Estado")}
@@ -43,9 +43,13 @@ def test_poblar_demo_100_piezas():
             # fechas repartidas en varios días (no todo "hoy")
             assert len({str(x["f"])[:10] for x in b.query("SELECT FechaCreacion AS f FROM Pieza")}) >= 6
             # el panel y las pantallas principales renderizan con estos datos
+            # cierres de turno de ejemplo: cerrados, con correcciones autorizada / rechazada / pendiente
+            assert r["cierres"] >= 3
+            assert {x["estado"] for x in b.query("SELECT estado FROM SolicitudCorreccion")} == {"Aprobada", "Rechazada", "Pendiente"}
+            assert b.query("SELECT COUNT(*) AS n FROM auditoriaCierre")[0]["n"] == 1
             c = app.test_client()
             c.post("/login", data={"email": "Administrador", "password": "Admin1"})
-            for url in ("/dashboard", "/produccion/ordenes", "/ensamble/historico", "/pruebas/registro", "/calidad/indicadores",
+            for url in ("/cierre", "/cierre/1", "/cierre/1/pdf", "/bitacora?area=Cierre+de+turno", "/dashboard", "/produccion/ordenes", "/ensamble/historico", "/pruebas/registro", "/calidad/indicadores",
                         "/calidad/historial", "/calidad/bitacora", "/empaque/historico", "/embarque", "/configuracion"):
                 assert c.get(url).status_code == 200, url
 
@@ -70,7 +74,7 @@ def test_auditoria_cambios_de_ux():
     with bd_en_memoria() as b:
         with app.app_context():
             seed_demo.asegurar_admin()
-            seed_demo.poblar_demo()
+            seed_demo.poblar_demo(volumen=False)
         c = app.test_client()
         c.post("/login", data={"email": "Administrador", "password": "Admin1"})
 
@@ -130,3 +134,17 @@ def test_auditoria_cambios_de_ux():
         serie = b.query("SELECT p.numSerie FROM Pieza p JOIN OrdenProduccion o ON o.idOrden = p.idOrden WHERE o.lote = ? "
                         "AND p.idEstado = (SELECT idEstado FROM EstadoPieza WHERE Estado = 'Pruebas Funcionales')", (lotes_ins[0]["lote"],))[0]["numSerie"]
         assert lotes_ins[0]["lote"] in ok(f"/calidad/inspeccion/identificacion?serie={serie}").get_data(as_text=True)
+
+
+def test_seed_volumen_50_por_tabla():
+    """RF-D09: las tablas de movimiento quedan con al menos 50 registros."""
+    with bd_en_memoria() as b:
+        with app.app_context():
+            seed_demo.asegurar_admin()
+            seed_demo.poblar_demo()
+            n = seed_demo.contar()
+        for tabla in ("Usuario", "Cliente", "Pedido", "DetallePedido", "OrdenProduccion", "Produccion", "ProduccionTurno",
+                      "Pieza", "Ensamble", "PruebaFuncional", "DetalleDefecto", "InspeccionCalidad", "HallazgoCalidad",
+                      "DisposicionPieza", "cajasAlmacen", "Embarque", "Envio", "ReporteTurno", "SolicitudCorreccion",
+                      "auditoriaCierre", "Auditoría"):
+            assert n[tabla] >= 50, (tabla, n[tabla])

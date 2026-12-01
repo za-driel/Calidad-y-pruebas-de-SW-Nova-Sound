@@ -3,6 +3,8 @@ import io
 import re
 from datetime import date, datetime, time
 
+from werkzeug.security import check_password_hash
+
 import config
 import db
 from services import ErrorNegocio
@@ -127,28 +129,7 @@ def auditar(tabla, registro_id, accion, id_usuario, motivo, anterior="", nuevo="
     )
 
 
-# --- Excel -------------------------------------------------------------------------
-def xlsx_bytes(titulo, encabezados, filas):
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = titulo[:31]
-    ws.append(encabezados)
-    for c in ws[1]:
-        c.font = Font(bold=True, color="FFFFFF")
-        c.fill = PatternFill("solid", fgColor="5A189A")
-    for f in filas:
-        ws.append([v.strftime("%Y-%m-%d %H:%M") if isinstance(v, datetime) else v for v in f])
-    for col in ws.columns:
-        ancho = max(len(str(c.value)) if c.value is not None else 0 for c in col)
-        ws.column_dimensions[col[0].column_letter].width = min(ancho + 3, 50)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
-
-
+# --- Documentos (solo PDF: un archivo Excel se puede editar; el PDF no) ----------------
 def pdf_bytes(titulo, encabezados, filas, subtitulo=""):
     """Reporte en PDF (no editable, a diferencia de un Excel). Tabla con encabezado morado y paginación."""
     from reportlab.lib import colors
@@ -301,3 +282,25 @@ def codigo_envio(id_envio):
 
 def codigo_inspeccion(fecha, id_inspeccion):
     return f"INS-{fecha:%y%m%d}-{id_inspeccion:04d}"
+
+
+# --- Autorización de un supervisor -----------------------------------------------------
+def supervisor_por_clave(clave):
+    """Gerente (supervisor) cuya contraseña coincide con la clave, o None."""
+    gerentes = db.query(
+        "SELECT u.id, u.Contrasena, COALESCE(u.Nombre, u.Usuario) AS nombre FROM Usuario u "
+        "JOIN UsuarioRol ur ON ur.idUsuario = u.id JOIN Rol r ON r.id = ur.idRol WHERE r.Rol = ?", (config.ROL_GERENTE,))
+    return next((g for g in gerentes if check_password_hash(g["Contrasena"], clave or "")), None)
+
+
+def autorizar(usuario, clave, que):
+    """Devuelve {id, nombre} de quien autoriza `que`. Un supervisor se autoriza a sí mismo; los demás roles
+    necesitan la clave de un supervisor (403 si falta o es incorrecta)."""
+    if usuario["rol"] in config.ROLES_SUPERVISOR:
+        return {"id": usuario["id"], "nombre": usuario["nombre"]}
+    if not clave:
+        raise ErrorNegocio(f"{que} requiere la autorización de un supervisor: ingresa su clave.", 403)
+    sup = supervisor_por_clave(clave)
+    if not sup:
+        raise ErrorNegocio("La clave de supervisor no es válida.", 403)
+    return {"id": sup["id"], "nombre": sup["nombre"]}

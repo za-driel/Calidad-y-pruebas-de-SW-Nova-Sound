@@ -137,8 +137,10 @@ def registrar(datos, usuario):
                       {"idTurno": id_turno, "idLinea": id_linea, "idOrden": orden["idOrden"],
                        "produccionObjetivo": fila["objetivo"], "produccionReal": cantidad, "fecha": hoy})
 
+        pedido_finalizado = False
         if cantidad == pendiente:
             db.execute("UPDATE OrdenProduccion SET Estado = 'Finalizado' WHERE idOrden = ?", (orden["idOrden"],))
+            pedido_finalizado = _finalizar_pedido_si_completo(orden["idDetalle"], usuario["id"])
 
         obs = (datos.get("observaciones") or "").strip()
         motivo = f"{orden['codigo']} · {cantidad} u." + (f" · {obs}" if obs else "")  # Produccion no tiene columna de notas
@@ -146,7 +148,42 @@ def registrar(datos, usuario):
                 motivo, "", f"{series[0]}..{series[-1]}", "Ensamble")
 
     return {"idProduccion": id_prod, "codigoRegistro": f"ENS-{id_prod}", "piezas": cantidad,
-            "primeraSerie": series[0], "ultimaSerie": series[-1], "ordenFinalizada": cantidad == pendiente}
+            "primeraSerie": series[0], "ultimaSerie": series[-1], "ordenFinalizada": cantidad == pendiente,
+            "pedidoFinalizado": pedido_finalizado}
+
+
+def _finalizar_pedido_si_completo(id_detalle, id_usuario):
+    """Si ya no queda ninguna orden 'En proceso' en el pedido, el pedido pasa a 'Finalizado'. Devuelve True si cambió."""
+    id_pedido = db.scalar("SELECT idPedido FROM DetallePedido WHERE idDetalle = ?", (id_detalle,))
+    abiertas = db.scalar(
+        "SELECT COUNT(*) FROM OrdenProduccion o JOIN DetallePedido d ON d.idDetalle = o.idDetalle "
+        "WHERE d.idPedido = ? AND o.Estado = 'En proceso'", (id_pedido,))
+    estado = db.scalar("SELECT Estado FROM Pedido WHERE idPedido = ?", (id_pedido,))
+    if abiertas or estado != "En proceso":
+        return False
+    db.execute("UPDATE Pedido SET Estado = 'Finalizado' WHERE idPedido = ?", (id_pedido,))
+    auditar("Pedido", id_pedido, "Pedido finalizado", id_usuario, "Todas sus órdenes se completaron",
+            "En proceso", "Finalizado", "Producción")
+    return True
+
+
+def avance_turno(id_turno, id_linea, fecha=None):
+    """Producción real del turno/línea contra su objetivo (config.OBJETIVO_TURNO_LINEA), con el detalle por orden."""
+    fecha = fecha or date.today()
+    filas = db.query(
+        "SELECT pt.idOrden, pt.produccionReal AS realizado, o.lote, p.FechaPedido, m.Nombre AS modelo, d.Color AS color "
+        "FROM ProduccionTurno pt JOIN OrdenProduccion o ON o.idOrden = pt.idOrden "
+        "JOIN DetallePedido d ON d.idDetalle = o.idDetalle JOIN Pedido p ON p.idPedido = d.idPedido "
+        "JOIN Modelo m ON m.id = d.idModelo "
+        "WHERE pt.fecha = ? AND pt.idTurno = ? AND pt.idLinea = ? ORDER BY pt.id", (fecha, id_turno, id_linea))
+    real = sum(int(f["realizado"]) for f in filas)
+    objetivo = config.OBJETIVO_TURNO_LINEA
+    return {
+        "real": real, "objetivo": objetivo, "faltan": max(0, objetivo - real), "excedente": max(0, real - objetivo),
+        "pct": min(100, round(100.0 * real / objetivo)) if objetivo else 0,
+        "ordenes": [{"orden": codigo_orden(f["FechaPedido"], f["idOrden"]), "producto": f"{f['modelo']} {f['color']}",
+                     "real": int(f["realizado"])} for f in filas],
+    }
 
 
 def _a_int(v, nombre):

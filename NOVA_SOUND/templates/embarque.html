@@ -61,29 +61,46 @@
       </div>
     </form>
 
-    <div class="filter-card" style="margin-top:14px;">
+    <div class="filter-card" style="margin-top:14px;" id="flujoEmbarque">
       <div class="filter-card-head">
         <div class="filter-title-wrap">
           <span class="filter-title">Nuevo embarque</span>
-          <span class="reg-pill">{{ disponibles|length }} cajas listas</span>
+          <span class="reg-pill" id="pillCajas">0 cajas leídas</span>
         </div>
       </div>
-      {% if disponibles %}
-      <p class="cell-sub" style="margin:6px 0 10px;">Selecciona cajas cerradas (en almacén) de un mismo cliente para crear el embarque.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:8px 18px;">
-        {% for c in disponibles %}
-        <label class="chk-label">
-          <input type="checkbox" class="chk-caja" value="{{ c.id }}" data-cliente="{{ c.idCliente }}">
-          {{ c.codigo }} · {{ c.cliente }} · {{ c.modelo }} · {{ c.piezas }} pzs
-        </label>
-        {% endfor %}
+      <p class="cell-sub" style="margin:6px 0 10px;">1) Elige el cliente · 2) Revisa sus pedidos pendientes · 3) Lee el código de cada caja cerrada · 4) Cierra el embarque.</p>
+      <div class="filter-controls-row">
+        <div class="f-group">
+          <label class="f-label">1 · Cliente</label>
+          <select class="f-select" id="selCliente">
+            <option value="">Selecciona un cliente…</option>
+            {% for c in clientes_envio %}<option value="{{ c.idCliente }}">{{ c.NombreCliente }} · {{ c.listas }} caja{{ '' if c.listas == 1 else 's' }} lista{{ '' if c.listas == 1 else 's' }}</option>{% endfor %}
+          </select>
+        </div>
       </div>
-      <div style="margin-top:12px;display:flex;gap:12px;align-items:center;">
-        <button type="button" class="btn-consultar" id="btnCrear">Crear embarque</button>
-        <span id="msgCrear" class="cell-sub" style="color:#b91c1c;font-weight:600;"></span>
+      <div id="bloquePedidos" style="display:none;margin-top:12px;">
+        <label class="f-label">2 · Pedidos pendientes del cliente</label>
+        <div class="table-card" style="margin-top:6px;">
+          <table><thead><tr><th>Pedido</th><th>Compromiso</th><th>Solicitadas</th><th>Ya embarcadas</th><th>Listas en cajas cerradas</th></tr></thead>
+          <tbody id="tbPedidos"></tbody></table>
+        </div>
       </div>
-      {% else %}
-      <p class="cell-sub" style="margin:6px 0;">No hay cajas cerradas pendientes de embarque. Se liberan desde Empaque.</p>
+      <div id="bloqueLectura" style="display:none;margin-top:12px;">
+        <label class="f-label">3 · Lee o escribe el código de la caja (CJ-AAAA-NNN) y presiona Enter</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+          <input type="text" id="inpCaja" class="f-select" style="min-width:240px;appearance:none;-webkit-appearance:none;background-image:none;" placeholder="CJ-2026-001" autocomplete="off">
+          <button type="button" class="btn-consultar" id="btnLeer">Validar caja</button>
+        </div>
+        <div id="msgLectura" style="margin-top:8px;font-weight:600;min-height:18px;"></div>
+        <div id="listaLeidas" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"></div>
+        <div id="avisoFaltan" class="cell-sub" style="margin-top:8px;color:#d97706;"></div>
+        <div style="margin-top:12px;display:flex;gap:12px;align-items:center;">
+          <button type="button" class="btn-consultar" id="btnCrear" disabled>4 · Cerrar embarque</button>
+          <span id="msgCrear" class="cell-sub" style="color:#b91c1c;font-weight:600;"></span>
+        </div>
+      </div>
+      {% if not clientes_envio|selectattr('listas')|list %}
+      <p class="cell-sub" style="margin:10px 0 0;">Aún no hay cajas cerradas pendientes de embarque. Se liberan desde Empaque.</p>
       {% endif %}
     </div>
 
@@ -154,17 +171,46 @@
       let j = {}; try { j = await r.json(); } catch (e) {}
       return { ok: r.ok, j };
     }
-    const chks = [...document.querySelectorAll('.chk-caja')];
-    chks.forEach(c => c.addEventListener('change', () => {
-      const sel = chks.find(x => x.checked);
-      chks.forEach(x => { x.disabled = !!sel && x.dataset.cliente !== sel.dataset.cliente; });
-    }));
-    const btnCrear = document.getElementById('btnCrear');
-    if (btnCrear) btnCrear.addEventListener('click', async () => {
-      const cajas = chks.filter(c => c.checked).map(c => parseInt(c.value, 10));
-      const msg = document.getElementById('msgCrear');
-      if (!cajas.length) { msg.textContent = 'Selecciona al menos una caja.'; return; }
-      const { ok, j } = await postJSON('{{ url_for("api_embarque_crear") }}', { cajas });
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    let leidas = [], cajasListas = 0;
+    const pintarLeidas = () => {
+      $('pillCajas').textContent = `${leidas.length} caja${leidas.length === 1 ? '' : 's'} leída${leidas.length === 1 ? '' : 's'}`;
+      $('listaLeidas').innerHTML = leidas.map((c, i) => `<div class="chk-label" style="justify-content:space-between;">
+        <span>✔ <b>${esc(c.codigo)}</b> · ${esc(c.modelo)} · ${c.piezas} pzs · ${esc(c.pedidos.join(', '))}</span>
+        <a href="#" data-quitar="${i}" style="color:#b91c1c;">Quitar</a></div>`).join('');
+      $('btnCrear').disabled = !leidas.length;
+      const faltan = cajasListas - leidas.length;
+      $('avisoFaltan').textContent = leidas.length && faltan > 0 ? `Aún hay ${faltan} caja(s) cerrada(s) de este cliente sin leer. Puedes enviarlas en otro embarque.` : '';
+      document.querySelectorAll('[data-quitar]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); leidas.splice(+a.dataset.quitar, 1); pintarLeidas(); }));
+    };
+    $('selCliente').addEventListener('change', async () => {
+      leidas = []; pintarLeidas(); $('msgLectura').textContent = ''; $('msgCrear').textContent = '';
+      const id = $('selCliente').value;
+      $('bloquePedidos').style.display = $('bloqueLectura').style.display = id ? 'block' : 'none';
+      if (!id) return;
+      const r = await fetch(`/api/embarque/cliente/${id}/pedidos`); const d = await r.json();
+      cajasListas = d.cajas_listas; pintarLeidas();
+      $('tbPedidos').innerHTML = d.pedidos.length ? d.pedidos.map(p => `<tr><td class="cell-main">${esc(p.folio)}</td><td>${esc(p.compromiso)}</td><td>${p.solicitado}</td><td>${p.embarcadas}</td>
+        <td>${p.piezas_listas ? `<b>${p.piezas_listas}</b> pzs en ${p.cajas_listas} caja(s)` : '—'}</td></tr>`).join('')
+        : '<tr><td colspan="5" style="text-align:center;padding:14px;">Este cliente no tiene pedidos pendientes de embarque.</td></tr>';
+      $('inpCaja').focus();
+    });
+    async function leerCaja() {
+      const codigo = $('inpCaja').value.trim(), msg = $('msgLectura');
+      if (!codigo) return;
+      const { ok, j } = await postJSON('{{ url_for("api_embarque_validar") }}', { cliente: $('selCliente').value, codigo });
+      if (!ok) { msg.style.color = '#b91c1c'; msg.textContent = '✖ ' + (j.error || 'La caja no pasó la validación.'); $('inpCaja').select(); return; }
+      if (leidas.some(c => c.id === j.id)) { msg.style.color = '#d97706'; msg.textContent = `La caja ${j.codigo} ya fue leída.`; $('inpCaja').select(); return; }
+      leidas.push(j); pintarLeidas();
+      msg.style.color = '#15803d'; msg.textContent = `✔ ${j.codigo} cumple las reglas de embarque.`;
+      $('inpCaja').value = ''; $('inpCaja').focus();
+    }
+    $('btnLeer').addEventListener('click', leerCaja);
+    $('inpCaja').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); leerCaja(); } });
+    $('btnCrear').addEventListener('click', async () => {
+      const msg = $('msgCrear');
+      const { ok, j } = await postJSON('{{ url_for("api_embarque_crear") }}', { cliente: $('selCliente').value, cajas: leidas.map(c => c.id) });
       if (!ok) { msg.textContent = j.error || 'No se pudo crear el embarque.'; return; }
       window.location.reload();
     });

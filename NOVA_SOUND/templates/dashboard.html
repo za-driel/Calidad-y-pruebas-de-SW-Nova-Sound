@@ -50,12 +50,14 @@
 
             <div class="action-grid">
                 <div class="left-actions">
+                    {% if puede('calidad') %}
                     <div class="card action-box">
                         <div class="badge-tag">CAPTURA · Inspector</div>
                         <h4>Verifica una unidad terminada</h4>
                         <p>Identifica la serie y registra sus controles antes de definir la liberación.</p>
                         <a class="btn-primary" href="{{ url_for('calidad_identificacion') }}" style="text-decoration:none;display:inline-block;">+ Nueva inspección</a>
                     </div>
+                    {% endif %}
 
                     <div class="card action-box">
                         <h4>Retomar un registro abierto</h4>

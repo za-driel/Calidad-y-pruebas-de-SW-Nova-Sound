@@ -92,6 +92,20 @@
                         </p>
                     </div>
 
+                    <div class="card table-summary-card" id="cardAvance">
+                        <h3 style="font-size: 1rem; margin-bottom: 4px; color: #fff;">Avance del turno</h3>
+                        <p style="font-size:0.78rem;color:#a0a0b0;margin-bottom:10px;" id="avSub">Producción real contra el objetivo del turno y la línea elegidos.</p>
+                        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+                            <span style="font-size:1.7rem;font-weight:800;color:#fff;" id="avReal">{{ avance.real if avance else 0 }}</span>
+                            <span style="font-size:0.85rem;color:#d8b4fe;">de <strong id="avObj">{{ avance.objetivo if avance else 0 }}</strong> piezas · <strong id="avPct">{{ avance.pct if avance else 0 }}</strong>%</span>
+                        </div>
+                        <div style="height:10px;background:#2d2b35;border-radius:6px;overflow:hidden;margin:8px 0;">
+                            <div id="avBarra" style="height:100%;width:{{ avance.pct if avance else 0 }}%;background:linear-gradient(90deg,#7b2cbf,#c77dff);transition:width .4s;"></div>
+                        </div>
+                        <p style="font-size:0.8rem;color:#a0a0b0;" id="avFalta"></p>
+                        <ul id="avOrdenes" style="list-style:none;font-size:0.8rem;color:#a0a0b0;margin-top:6px;display:flex;flex-direction:column;gap:4px;"></ul>
+                    </div>
+
                     <div class="card table-summary-card">
                         <h3 style="font-size: 1rem; margin-bottom: 10px; color: #fff;">Últimos registros del día</h3>
                         <ul id="listaUltimos" style="list-style: none; font-size: 0.85rem; color: #a0a0b0; display: flex; flex-direction: column; gap: 8px;">
@@ -109,7 +123,7 @@
         </main>
 
         <footer class="footer-bar">
-            <span>L1 / L2 / L3 · T1 · 05:00–14:00</span>
+            <span>L1 / L2 / L3 · {{ turno_pie() }}</span>
             <span class="footer-right">NOVA SOUND · Ensamble · Uso interno</span>
         </footer>
     </div>
@@ -162,6 +176,23 @@
             $('fOrden').addEventListener('change', buscarOrden);
             if ($('fOrden').value) buscarOrden();
 
+            const AVANCE0 = {{ (avance or {})|tojson }};
+            function pintarAvance(a) {
+                if (!a || a.objetivo === undefined) return;
+                $('avReal').textContent = a.real; $('avObj').textContent = a.objetivo; $('avPct').textContent = a.pct;
+                $('avBarra').style.width = a.pct + '%';
+                $('avFalta').textContent = a.excedente ? `Objetivo superado por ${a.excedente} pieza(s).` : `Faltan ${a.faltan} pieza(s) para el objetivo.`;
+                $('avOrdenes').innerHTML = a.ordenes.length ? a.ordenes.map((o) => `<li style="display:flex;justify-content:space-between;"><span>${esc(o.orden)} · ${esc(o.producto)}</span><strong style="color:#2b9348;">${o.real} u.</strong></li>`).join('')
+                    : '<li>Aún no hay producción en este turno y línea.</li>';
+            }
+            async function refrescarAvance() {
+                try { pintarAvance(await NS.getJSON(`/api/ensamble/avance?turno=${$('fTurno').value}&linea=${$('fLinea').value}`)); } catch (_) { /* no bloquea */ }
+            }
+            pintarAvance(AVANCE0);
+            $('fTurno').addEventListener('change', refrescarAvance);
+            $('fLinea').addEventListener('change', refrescarAvance);
+            setInterval(refrescarAvance, 20000);      // "tiempo real": se actualiza solo cada 20 s y al guardar
+
             async function refrescarUltimos() {
                 try {
                     const filas = await NS.getJSON('/api/ensamble/ultimos');
@@ -183,10 +214,10 @@
                         idTurno: $('fTurno').value, idLinea: $('fLinea').value, orden: $('fOrden').value,
                         cantidad: leerCantidad(), observaciones: $('fObs').value,
                     });
-                    NS.toast(`${r.codigoRegistro}: ${r.piezas} pieza(s) registradas (${r.primeraSerie} … ${r.ultimaSerie})` + (r.ordenFinalizada ? ' · Orden completada' : ''));
+                    NS.toast(`${r.codigoRegistro}: ${r.piezas} pieza(s) registradas (${r.primeraSerie} … ${r.ultimaSerie})` + (r.ordenFinalizada ? ' · Orden completada' : '') + (r.pedidoFinalizado ? ' · Pedido finalizado' : ''));
                     const codigo = $('fOrden').value;
                     const opt = $('fOrden').selectedOptions[0];
-                    limpiar(); refrescarUltimos();
+                    limpiar(); refrescarUltimos(); refrescarAvance();
                     if (r.ordenFinalizada) { if (opt) opt.remove(); }
                     else { $('fOrden').value = codigo; buscarOrden(); }
                 } catch (e) { NS.toast(e.message, false); }

@@ -100,7 +100,7 @@
   <div style="max-width: 920px; margin: 0 auto;">
     <table class="emp-table">
       <thead>
-        <tr><th>ID</th><th>Modelo</th><th>Cliente</th><th>Cantidad</th><th>Estatus</th><th>Fecha de Cierre</th><th>Hora Cierre</th><th>Acciones</th></tr>
+        <tr><th>ID</th><th>Modelo</th><th>Cliente</th><th>Cantidad</th><th>Estatus</th><th>Etiqueta</th><th>Fecha de Cierre</th><th>Hora Cierre</th><th>Acciones</th></tr>
       </thead>
       <tbody>
         {% for f in filas %}
@@ -110,12 +110,13 @@
           <td>{{ f.cliente or '—' }}</td>
           <td>{{ f.cantidad }}/{{ capacidad }}</td>
           <td>{{ f.ubicacion }}</td>
+          <td>{{ 'Impresa (' ~ f.impresiones ~ ')' if f.impresiones else 'Sin imprimir' }}</td>
           <td>{{ f.fechaCierre.strftime('%d/%m/%Y') if f.fechaCierre else '—' }}</td>
           <td>{{ f.fechaCierre.strftime('%H:%M') if f.fechaCierre else '—' }}</td>
           <td><a href="{{ url_for('empaque_detalle', id_caja=f.id) }}" class="btn-det-blue">Detalles</a></td>
         </tr>
         {% else %}
-        <tr><td colspan="8" style="height:46px; background:#bdbdbd; color:#333;">Aún no hay cajas cerradas con esos filtros.</td></tr>
+        <tr><td colspan="9" style="height:46px;">Aún no hay cajas cerradas con esos filtros.</td></tr>
         {% endfor %}
       </tbody>
     </table>

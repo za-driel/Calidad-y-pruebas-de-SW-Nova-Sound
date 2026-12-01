@@ -32,7 +32,7 @@ def test_vistas_pruebas():
         r = c.get("/pruebas/registro")
         assert r.status_code == 200, r.data[:300]
         h = r.get_data(as_text=True)
-        assert s1 in h and "Guardar y Generar No. de Serie" in h and "Pendientes: 2" in h
+        assert s1 in h and "Guardar resultado de la prueba" in h and "Pendientes: 2" in h
         assert c.get(f"/pruebas/registro?unidad={s2}&serie=NSP").status_code == 200
         st, j = _json(c, "/api/pruebas/registro", {"serie": s1, **TODO_OK})
         assert st == 201 and j["redirect"].endswith(s1)
@@ -113,10 +113,10 @@ def test_vistas_calidad():
         assert st == 201 and not j["liberada"] and "defectos" in j["redirect"]
         h = ins.get(j["redirect"]).get_data(as_text=True)
         assert "Catálogo de causas" in h and "CAU-014" in h and "Guardar hallazgo y disposición" in h
-        st, j2 = _json(ins, "/api/calidad/disposicion", {"serie": s2, "inspeccion": str(j["idInspeccion"]), "disposicion": "Scrap", "motivo": "Daño irreparable",
+        st, j2 = _json(ins, "/api/calidad/disposicion", {"serie": s2, "inspeccion": str(j["idInspeccion"]), "disposicion": "Scrap", "motivo": "Daño irreparable", "clave": "clave-Gabriela",
                                                            "hallazgos": [{"tipo": "No carga", "causa": "CAU-021", "gravedad": "Mayor", "estatus": "Abierto", "descripcion": "Sin carga"}]})
         assert st == 201 and j2["estado"] == "Scrap"
-        assert _json(ins, "/api/calidad/disposicion", {"serie": s2, "disposicion": "Scrap", "motivo": "x", "hallazgos": []})[0] in (400, 409)
+        assert _json(ins, "/api/calidad/disposicion", {"serie": s2, "disposicion": "Scrap", "motivo": "x", "clave": "clave-Gabriela", "hallazgos": []})[0] in (400, 409)
         # consultas
         h = ins.get("/calidad/indicadores").get_data(as_text=True)
         assert "Inspeccionadas" in h and "No carga" in h and "Scrap" in h
@@ -146,8 +146,9 @@ def test_vistas_embarque():
         _json(op, f"/api/empaque/cajas/{caja}/liberar", {})
         g = _cli(u["Gerente"])
         h = g.get("/embarque").get_data(as_text=True)
-        assert "1 cajas listas" in h and "Crear embarque" in h and "No hay embarques" in h
-        st, j = _json(g, "/api/embarque/envios", {"cajas": [caja]})
+        assert "1 caja lista" in h and "Cerrar embarque" in h and "No hay embarques" in h
+        cli = b.query("SELECT idCliente FROM Cliente")[0]["idCliente"]
+        st, j = _json(g, "/api/embarque/envios", {"cliente": cli, "cajas": [caja]})
         assert st == 201 and j["folio"].startswith("EMB-")
         h = g.get("/embarque").get_data(as_text=True)
         assert j["folio"] in h and "Registrar salida" in h and "PED-" in h and "Pendientes · 1" in h

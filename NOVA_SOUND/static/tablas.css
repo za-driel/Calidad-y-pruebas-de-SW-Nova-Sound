@@ -1,0 +1,29 @@
+/* Tablas de toda la aplicación: fondo negro y letra blanca (pedido del área de Front).
+   Se carga al final (desde _shell_top.html) para ganarle a los estilos propios de cada pantalla.
+   Para excluir una tabla (p. ej. la de una etiqueta impresa) basta con ponerle la clase "sin-tema-negro". */
+table:not(.sin-tema-negro) { background: #000; color: #fff; border-collapse: collapse; }
+table:not(.sin-tema-negro) thead th {
+  background: #000; color: #fff; font-weight: 700;
+  border: 0; border-bottom: 2px solid #7b2cbf; border-right: 1px solid #2a2a2a;
+}
+table:not(.sin-tema-negro) thead th:last-child { border-right: 0; }
+table:not(.sin-tema-negro) tbody td {
+  background: #000; color: #fff;
+  border: 0; border-bottom: 1px solid #2a2a2a; border-right: 1px solid #2a2a2a;
+}
+table:not(.sin-tema-negro) tbody td:last-child { border-right: 0; }
+table:not(.sin-tema-negro) tbody tr:last-child td { border-bottom: 0; }
+table:not(.sin-tema-negro) tbody tr:nth-child(even) td { background: #0c0c0f; }
+table:not(.sin-tema-negro) tbody tr:hover td { background: #1b1426; }
+table:not(.sin-tema-negro) .cell-main, table:not(.sin-tema-negro) .td-bold, table:not(.sin-tema-negro) strong { color: #fff; }
+table:not(.sin-tema-negro) .cell-sub { color: #b9b9c6; }
+table:not(.sin-tema-negro) .btn-detalle { color: #171717; }
+table:not(.sin-tema-negro) .td-purple, table:not(.sin-tema-negro) .td-link { color: #d8b4fe; }
+table:not(.sin-tema-negro) .empty-row td, table:not(.sin-tema-negro) td[colspan] { color: #d4d4d4; }
+/* los contenedores de tabla también en negro, sin marco claro */
+.table-card, .table-responsive, .data-table-wrap { background: #000; border-color: #2a2a2a; }
+body.light-theme table:not(.sin-tema-negro) thead th, body.light-theme table:not(.sin-tema-negro) tbody td { color: #fff; }
+
+/* textos de apoyo sobre fondo oscuro (fuera de las tablas) */
+.filter-card .cell-sub, .filter-card p.cell-sub { color: #b9b9c6; }
+.filter-card .table-card .cell-sub { color: #b9b9c6; }

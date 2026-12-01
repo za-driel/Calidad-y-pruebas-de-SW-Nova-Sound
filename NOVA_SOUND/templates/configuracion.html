@@ -78,22 +78,62 @@
                             </select>
                         </div>
 
-                        <div class="form-group-row">
-                            <label>Sonido de Alerta de Escaneo</label>
-                            <select class="input-field select-field">
-                                <option>Activado (Beep estándar)</option>
-                                <option>Silencioso</option>
-                            </select>
-                        </div>
-
                         <button class="btn-accept-green" id="btnGuardarPreferencias" style="width: 100%; margin-top: 15px; padding: 10px; font-weight: 700; border-radius: 6px; border:none; cursor:pointer;">Aplicar preferencias</button>
                     </div>
                 </div>
             </div>
+
+            <div class="create-order-grid" style="margin-top:20px;">
+                <div class="left-form-col">
+                    <div class="card form-box-card" style="border-left: 4px solid #5a189a;">
+                        <h3 style="margin-bottom: 15px; font-size: 1.1rem; color: #c77dff;">➕ Alta de usuario (Gerencia)</h3>
+                        <div class="form-group-row"><label>Nombre / ID de operador</label>
+                            <input class="input-field" id="nuNombre" maxlength="255" autocomplete="off"></div>
+                        <div class="form-group-row"><label>Correo o usuario</label>
+                            <input class="input-field" id="nuEmail" maxlength="255" autocomplete="off"></div>
+                        <div class="form-group-row"><label>Contraseña inicial (mín. 8 caracteres)</label>
+                            <input class="input-field" id="nuPass" type="password" minlength="8" autocomplete="new-password"></div>
+                        <div class="form-group-row"><label>Nivel de permisos</label>
+                            <select class="input-field select-field" id="nuNivel">
+                                <option value="1">Nivel 1: Operador</option>
+                                <option value="2">Nivel 2: Inspector</option>
+                                <option value="3">Nivel 3: Gerente / Admin</option>
+                            </select></div>
+                        <button class="btn-blue-action" id="btnCrearUsuario" type="button" style="margin-top: 15px;">Crear usuario</button>
+                    </div>
+                </div>
+                <div class="right-form-col">
+                    <div class="card summary-box-card">
+                        <h3 style="color: #4cc9f0; margin-bottom: 15px;">🔑 Cambiar contraseña</h3>
+                        <p style="font-size: 0.85rem; color: #a0a0b0; margin-bottom: 15px;">
+                            Restablece la contraseña de cualquier usuario. Queda registrado en la bitácora (sin guardar la contraseña).
+                        </p>
+                        <div class="form-group-row"><label>Usuario</label>
+                            <select class="input-field select-field" id="cpUsuario">
+                                {% for u in usuarios %}<option value="{{ u.id }}">{{ u.nombre }} ({{ u.email }})</option>{% endfor %}
+                            </select></div>
+                        <div class="form-group-row"><label>Nueva contraseña</label>
+                            <input class="input-field" id="cpPass" type="password" minlength="8" autocomplete="new-password"></div>
+                        <div class="form-group-row"><label>Repite la contraseña</label>
+                            <input class="input-field" id="cpPass2" type="password" minlength="8" autocomplete="new-password"></div>
+                        <button class="btn-accept-green" id="btnCambiarPass" type="button" style="width: 100%; margin-top: 15px; padding: 10px; font-weight: 700; border-radius: 6px; border:none; cursor:pointer;">Cambiar contraseña</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:20px; padding:16px;">
+                <h3 style="margin-bottom:10px; font-size:1.05rem; color:#c77dff;">Usuarios del sistema</h3>
+                <table class="data-table" style="width:100%;">
+                    <thead><tr><th>Nombre</th><th>Correo / usuario</th><th>Rol</th></tr></thead>
+                    <tbody>
+                    {% for u in usuarios %}<tr><td>{{ u.nombre }}</td><td>{{ u.email }}</td><td>{{ u.rol }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </main>
 
         <footer class="footer-bar">
-            <span>L1 / L2 / L3 · T1 · 05:00–14:00</span>
+            <span>L1 / L2 / L3 · {{ turno_pie() }}</span>
             <span class="footer-right">NOVA SOUND · Configuración · Uso interno</span>
         </footer>
     </div>
@@ -132,6 +172,27 @@
                 const op = selUsuario.options[selUsuario.selectedIndex];
                 if (op) selNivel.value = op.dataset.nivel || '1';
             };
+
+            const val = (id) => document.getElementById(id).value;
+            document.getElementById('btnCrearUsuario').addEventListener('click', async () => {
+                const btn = document.getElementById('btnCrearUsuario'); btn.disabled = true;
+                try {
+                    const r = await NS.postJSON('/api/configuracion/usuarios', {
+                        nombre: val('nuNombre'), email: val('nuEmail'), password: val('nuPass'), nivel: Number(val('nuNivel')) });
+                    NS.toast('Usuario creado: ' + r.nombre + ' (' + r.rol + ').');
+                    setTimeout(() => window.location.reload(), 900);
+                } catch (e) { NS.toast(e.message, false); btn.disabled = false; }
+            });
+            document.getElementById('btnCambiarPass').addEventListener('click', async () => {
+                if (val('cpPass') !== val('cpPass2')) { NS.toast('Las contraseñas no coinciden.', false); return; }
+                const btn = document.getElementById('btnCambiarPass'); btn.disabled = true;
+                try {
+                    await NS.postJSON('/api/configuracion/password', { idUsuario: Number(val('cpUsuario')), password: val('cpPass') });
+                    document.getElementById('cpPass').value = ''; document.getElementById('cpPass2').value = '';
+                    NS.toast('Contraseña actualizada.');
+                } catch (e) { NS.toast(e.message, false); }
+                finally { btn.disabled = false; }
+            });
             selUsuario.addEventListener('change', sincronizar);
             sincronizar();
 

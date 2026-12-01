@@ -9,14 +9,12 @@ Reglas
 """
 from datetime import datetime, timedelta
 
-from werkzeug.security import check_password_hash
-
 import config
 import db
 from services import ErrorNegocio
 from services.comun import (
     auditar, codigo_caja, codigo_orden, mover_pieza, normaliza_serie, paginar, pagina_valida, parse_codigo_caja,
-    parse_fecha, pieza_o_error, turnos,
+    parse_fecha, pieza_o_error, supervisor_por_clave, turnos,
 )
 
 _UN_DIA = timedelta(days=1)
@@ -159,6 +157,14 @@ def liberar_caja(id_caja, usuario):
 
 
 # --------------------------------------------------------------------------- histórico
+def registrar_impresion(id_caja, usuario):
+    """Deja constancia de que se imprimió la etiqueta (se muestra en el histórico)."""
+    caja = caja_por_id(id_caja)
+    auditar("cajasAlmacen", caja["id"], "Etiqueta impresa", usuario["id"], f"Etiqueta de {caja['codigo']}",
+            caja["estatus"], caja["estatus"], "Empaque")
+    return {"id": caja["id"], "codigo": caja["codigo"]}
+
+
 def historico(filtros, page):
     sql = """
         SELECT cx.id, cx.estatus, cx.fechaInicio, cx.fechaCierre, COALESCE(u.Nombre, u.Usuario) AS empacador,
@@ -167,7 +173,9 @@ def historico(filtros, page):
                   JOIN Modelo m ON m.id = d.idModelo WHERE p.idCajaAlmacen = cx.id) AS modelo,
                (SELECT MIN(c.NombreCliente) FROM Pieza p JOIN DetallePedido d ON d.idDetalle = p.idDetalle
                   JOIN Pedido pe ON pe.idPedido = d.idPedido JOIN Cliente c ON c.idCliente = pe.ClienteID
-                  WHERE p.idCajaAlmacen = cx.id) AS cliente
+                  WHERE p.idCajaAlmacen = cx.id) AS cliente,
+               (SELECT COUNT(*) FROM Auditoria a WHERE a.TablaAfectada = 'cajasAlmacen' AND a.registroId = cx.id
+                  AND a.Accion = 'Etiqueta impresa') AS impresiones
         FROM cajasAlmacen cx JOIN Usuario u ON u.id = cx.idUsuario
         WHERE cx.estatus IN ('Cerrada', 'Enviada')
     """
@@ -222,14 +230,6 @@ def bitacora_reaperturas(limite=8):
     return filas
 
 
-def _supervisor_por_clave(clave):
-    """Devuelve el Gerente cuya contraseña coincide con la clave, o None."""
-    gerentes = db.query(
-        "SELECT u.id, u.Contrasena, COALESCE(u.Nombre, u.Usuario) AS nombre FROM Usuario u "
-        "JOIN UsuarioRol ur ON ur.idUsuario = u.id JOIN Rol r ON r.id = ur.idRol WHERE r.Rol = ?", (config.ROL_GERENTE,))
-    return next((g for g in gerentes if check_password_hash(g["Contrasena"], clave)), None)
-
-
 def reabrir_caja(datos, usuario):
     caja = caja_por_codigo(datos.get("caja"))
     motivo = str(datos.get("motivo") or "").strip()
@@ -242,7 +242,7 @@ def reabrir_caja(datos, usuario):
         raise ErrorNegocio(f"La caja {caja['codigo']} ya fue enviada y no puede reabrirse.", 409)
     if caja["estatus"] == "Activa":
         raise ErrorNegocio(f"La caja {caja['codigo']} ya está activa.", 409)
-    sup = _supervisor_por_clave(clave)
+    sup = supervisor_por_clave(clave)
     if not sup:
         raise ErrorNegocio("La clave de supervisor no es válida.", 403)
     if caja_activa(usuario["id"]):

@@ -1,8 +1,9 @@
 """Pruebas funcionales: cola de unidades por probar, registro del resultado y etiqueta.
 
 Flujo de estados:  Ensamblada / En retrabajo (reingreso) --prueba conforme--> Pruebas Funcionales
-                                                          --prueba fallida--> En retrabajo
-Una prueba fallida guarda un DetalleDefecto por cada control no conforme.
+                                                          --prueba fallida--> En retrabajo (por defecto) o Scrap
+Una prueba fallida guarda un DetalleDefecto por cada control no conforme, con el destino y las observaciones.
+Mandar una unidad a Scrap exige observaciones y la autorización de un supervisor.
 """
 from datetime import date, datetime
 
@@ -10,11 +11,12 @@ import config
 import db
 from services import ErrorNegocio
 from services.comun import (
-    auditar, mover_pieza, paginar, pagina_valida, pieza_o_error, porcentaje, turnos, ventana_turno,
+    auditar, autorizar, mover_pieza, paginar, pagina_valida, pieza_o_error, porcentaje, turnos, ventana_turno,
 )
 
 CONTROLES = (("encendido", "Encendido"), ("audio", "Audio"), ("carga", "Carga"), ("bluetooth", "Bluetooth"))
 PENDIENTES = (config.EST_ENSAMBLADA, config.EST_RETRABAJO)
+DESTINOS_FALLA = (config.EST_RETRABAJO, config.EST_SCRAP)
 
 
 ESTADOS_FILTRO = ("Pendiente", "Retrabajo", "Revisado", "Todos")   # el valor vacío = por probar (pendiente + retrabajo)
@@ -161,7 +163,18 @@ def registrar(datos, usuario):
             raise ErrorNegocio(f"Falta el resultado del control '{campo}'.")
         marcas[campo] = valor
     aprobada = all(marcas.values())
-    nuevo = config.EST_PRUEBAS if aprobada else config.EST_RETRABAJO
+    observaciones = str(datos.get("observaciones") or "").strip()[:200]
+    autorizo = None
+    if aprobada:
+        nuevo = config.EST_PRUEBAS
+    else:
+        nuevo = datos.get("destino") or config.EST_RETRABAJO
+        if nuevo not in DESTINOS_FALLA:
+            raise ErrorNegocio("El destino de una prueba fallida debe ser " + " o ".join(DESTINOS_FALLA) + ".")
+        if nuevo == config.EST_SCRAP:
+            if not observaciones:
+                raise ErrorNegocio("Escribe las observaciones: explican por qué la unidad se manda a Scrap.")
+            autorizo = autorizar(usuario, datos.get("clave"), "Mandar una unidad a Scrap")
     ahora = datetime.now()
 
     with db.transaction():
@@ -174,16 +187,21 @@ def registrar(datos, usuario):
             if not marcas[campo]:
                 db.insert("DetalleDefecto", "id", {
                     "idPrueba": id_prueba, "fallo": nombre,
-                    "descripcion": "Control no conforme en la prueba funcional",
-                    "retrabajo": 1, "destino": config.EST_RETRABAJO, "fechaRegistro": ahora,
+                    "descripcion": observaciones or "Control no conforme en la prueba funcional",
+                    "retrabajo": 1 if nuevo == config.EST_RETRABAJO else 0, "destino": nuevo, "fechaRegistro": ahora,
                 })
         anterior = p["estado"]
-        mover_pieza(p, nuevo, usuario["id"], "Prueba funcional " + ("conforme" if aprobada else "fallida"))
+        coment = "Prueba funcional " + ("conforme" if aprobada else "fallida") + (f" · {observaciones}" if observaciones else "")
+        mover_pieza(p, nuevo, usuario["id"], coment[:255])
         auditar("Pieza", p["idPieza"], "Prueba funcional", usuario["id"],
-                f"Resultado: {'Aprobada' if aprobada else 'Fallida'} ({sum(marcas.values())}/4)",
+                f"Resultado: {'Aprobada' if aprobada else 'Fallida'} ({sum(marcas.values())}/4)"
+                + (f" · {observaciones}" if observaciones else ""),
                 anterior=anterior, nuevo=nuevo, categoria="Pruebas")
+        if autorizo:
+            auditar("Pieza", p["idPieza"], "Autorizar Scrap", autorizo["id"], f"Solicitado por {usuario['nombre']}",
+                    anterior=anterior, nuevo=nuevo, categoria="Pruebas")
     return {"idPrueba": id_prueba, "serie": p["numSerie"], "resultado": "Aprobada" if aprobada else "Fallida",
-            "estado": nuevo, "conformes": sum(marcas.values())}
+            "estado": nuevo, "conformes": sum(marcas.values()), "autorizo": autorizo["nombre"] if autorizo else None}
 
 
 def datos_etiqueta(serie):

@@ -176,6 +176,11 @@
       <label class="form-label">Motivo de la disposición <span class="req">*</span></label>
       <textarea class="form-control" id="motivo" maxlength="250" placeholder="Por qué se elige esta disposición"></textarea>
     </div>
+    <div class="form-group" id="bloqueClave" style="margin-top:12px;display:none;">
+      <label class="form-label">Autorización del supervisor <span class="req">*</span></label>
+      <input type="password" class="form-control" id="clave" autocomplete="off" placeholder="Clave (contraseña) de un Gerente">
+      <span style="font-size:10.5px; color:var(--text-muted); margin-top:3px;">En retención y Scrap requieren la validación de un supervisor. Queda registrado quién autorizó.</span>
+    </div>
     <div class="meta-field">
       <div class="meta-field-label">Responsable</div>
       <div class="meta-field-val">{{ usuario.nombre }} · {{ usuario.rol }}</div>
@@ -246,6 +251,12 @@
     document.getElementById('contHallazgos').textContent = `${n} hallazgo${n > 1 ? 's' : ''} · 1 unidad`;
     document.getElementById('quitarHallazgo').style.display = n > 1 ? 'inline' : 'none';
   }
+  const ES_SUPERVISOR = {{ 'true' if usuario.rol == 'Gerente' else 'false' }};
+  function revisarClave() {
+    const pide = ['En retención', 'Scrap'].includes(document.getElementById('disposicion').value);
+    document.getElementById('bloqueClave').style.display = pide && !ES_SUPERVISOR ? 'block' : 'none';
+  }
+  document.getElementById('disposicion').addEventListener('change', revisarClave); revisarClave();
   enlazar(cont.querySelector('.hallazgo-bloque'));
   document.getElementById('anadirHallazgo').addEventListener('click', (e) => {
     e.preventDefault();
@@ -265,7 +276,8 @@
     msg.textContent = '';
     const r = await fetch('{{ url_for("api_registrar_disposicion") }}', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ serie: '{{ u.numSerie }}', inspeccion: '{{ inspeccion }}', hallazgos,
-                             disposicion: document.getElementById('disposicion').value, motivo: document.getElementById('motivo').value }) });
+                             disposicion: document.getElementById('disposicion').value, motivo: document.getElementById('motivo').value,
+                             clave: document.getElementById('clave').value }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { msg.textContent = j.error || 'No se pudo guardar.'; return; }
     window.location = j.redirect;

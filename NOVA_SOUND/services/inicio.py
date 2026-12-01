@@ -3,11 +3,12 @@ from flask import url_for
 
 import config
 import db
+from services import cierre as svc_cierre
 from services.comun import codigo_envio, codigo_orden, pagina_valida, paginar
 
-AREAS = ("Producción", "Ensamble", "Pruebas", "Calidad", "Empaque", "Embarque", "Configuración")
+AREAS = ("Producción", "Ensamble", "Pruebas", "Calidad", "Empaque", "Embarque", "Cierre de turno", "Configuración")
 _MODULO_DE_AREA = {"Producción": "produccion", "Ensamble": "ensamble", "Pruebas": "pruebas", "Calidad": "calidad",
-                   "Empaque": "empaque", "Embarque": "embarque", "Configuración": "configuracion"}
+                   "Empaque": "empaque", "Embarque": "embarque", "Cierre de turno": "cierre", "Configuración": "configuracion"}
 _LIMITE = 4          # elementos que se listan por área en "Retomar un registro abierto"
 
 
@@ -116,6 +117,8 @@ def pendientes_turno(puede):
         ("embarque", _n("SELECT COUNT(*) FROM cajasAlmacen cx WHERE cx.estatus = 'Cerrada' "
                         "AND NOT EXISTS (SELECT 1 FROM Embarque em WHERE em.idCaja = cx.id)"),
          "Cajas listas para embarque", "Cerradas y sin envío", url_for("embarque")),
+        ("cierre", sum(1 for p in svc_cierre.pendientes_de_cierre() if p["terminado"]), "Turnos por cerrar",
+         "Con producción y sin reporte de cierre", url_for("cierre_lista")),
     ]
     return [{"n": n, "titulo": t, "detalle": d, "url": u} for modulo, n, t, d, u in candidatos if n and puede(modulo)]
 
@@ -183,10 +186,12 @@ _SQL_BITACORA = """
            COALESCE(u.Nombre, u.Usuario) AS usuario, p.numSerie AS serie,
            CASE WHEN a.TablaAfectada = 'Pedido' THEN 'Producción'
                 WHEN a.TablaAfectada = 'Produccion' THEN 'Ensamble'
-                WHEN a.TablaAfectada = 'Pieza' AND a.Accion = 'Prueba funcional' THEN 'Pruebas'
+                WHEN a.TablaAfectada = 'Pieza' AND a.Categoria = 'Pruebas' THEN 'Pruebas'
                 WHEN a.TablaAfectada = 'Pieza' THEN 'Calidad'
+                WHEN a.TablaAfectada = 'cajasAlmacen' AND a.Categoria = 'Embarque' THEN 'Embarque'
                 WHEN a.TablaAfectada = 'cajasAlmacen' THEN 'Empaque'
                 WHEN a.TablaAfectada = 'Envio' THEN 'Embarque'
+                WHEN a.TablaAfectada = 'ReporteTurno' THEN 'Cierre de turno'
                 ELSE 'Configuración' END AS area
     FROM Auditoria a
     JOIN Usuario u ON u.id = a.idUsuario
@@ -206,6 +211,8 @@ def _referencia(f):
         return f"Caja {i}", url_for("empaque_historico")
     if t == "Envio":
         return codigo_envio(i), url_for("embarque")
+    if t == "ReporteTurno":
+        return f"Cierre #{i}", url_for("cierre_detalle", id_reporte=i)
     return f"{t} {i}", None
 
 

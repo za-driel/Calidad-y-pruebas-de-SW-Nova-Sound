@@ -88,7 +88,8 @@ def test_flujo_completo():
         with pytest.raises(ErrorNegocio):                       # sin hallazgos no hay disposición
             calidad.registrar_disposicion({"serie": s3, "disposicion": "En retención", "motivo": "x", "hallazgos": []}, u["Inspector"])
         h = {"tipo": "Rayón", "causa": "CAU-033", "gravedad": "Menor", "estatus": "Abierto", "descripcion": "Rayón en carcasa"}
-        calidad.registrar_disposicion({"serie": s3, "disposicion": "En retención", "motivo": "Revisar", "hallazgos": [h]}, u["Inspector"])
+        calidad.registrar_disposicion({"serie": s3, "disposicion": "En retención", "motivo": "Revisar", "hallazgos": [h],
+                                         "clave": "clave-Gabriela"}, u["Inspector"])
         assert _estado(b, s3) == "En retención" and calidad.hallazgos_abiertos(b.query("SELECT idPieza FROM Pieza WHERE numSerie=?", (s3,))[0]["idPieza"]) == 1
         # reinspección conforme exige confirmar el cierre del hallazgo
         with pytest.raises(ErrorNegocio):
@@ -135,9 +136,10 @@ def test_flujo_completo():
         # --- Embarque
         disp = embarque.cajas_disponibles()
         assert len(disp) == 1 and disp[0]["piezas"] == 2
-        e = embarque.crear_envio({"cajas": [disp[0]["id"]]}, u["Gerente"])
+        cli = disp[0]["idCliente"]
+        e = embarque.crear_envio({"cliente": cli, "cajas": [disp[0]["id"]]}, u["Gerente"])
         with pytest.raises(ErrorNegocio):                       # la caja ya tiene embarque
-            embarque.crear_envio({"cajas": [disp[0]["id"]]}, u["Gerente"])
+            embarque.crear_envio({"cliente": cli, "cajas": [disp[0]["id"]]}, u["Gerente"])
         filas, info, c = embarque.consulta({"estado": "Pendiente"}, 1)
         assert c["pendientes"] == 1 and filas[0]["piezas"] == 2 and filas[0]["pedidos"].startswith("PED-")
         with pytest.raises(ErrorNegocio):                       # falta la guía
@@ -179,5 +181,6 @@ def test_envio_no_mezcla_clientes():
             op = {**u["Operador"], "id": u["Operador"]["id"]}
             ids.append(empaque.agregar_unidad(s, op)["idCaja"])
             empaque.liberar_caja(ids[-1], op)
-        with pytest.raises(ErrorNegocio, match="mismo cliente"):
-            embarque.crear_envio({"cajas": ids}, u["Gerente"])
+        primero = embarque.cajas_disponibles()[0]["idCliente"]
+        with pytest.raises(ErrorNegocio, match="otro cliente"):
+            embarque.crear_envio({"cliente": primero, "cajas": ids}, u["Gerente"])

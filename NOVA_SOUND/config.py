@@ -56,6 +56,7 @@ PERMISOS = {
     "calidad": (ROL_INSPECTOR, ROL_GERENTE),
     "empaque": (ROL_OPERADOR, ROL_GERENTE),
     "embarque": (ROL_GERENTE,),
+    "cierre": (ROL_OPERADOR, ROL_INSPECTOR, ROL_GERENTE),   # el Operador solo consulta
     "configuracion": (ROL_GERENTE,),
 }
 
@@ -124,3 +125,13 @@ ESTADOS_HALLAZGO = ["Abierto", "En diagnóstico", "Cerrado"]
 DISPOSICIONES = [EST_RETENCION, EST_RETRABAJO, EST_SCRAP]
 # Estados desde los que Calidad Final puede inspeccionar una unidad (nueva inspección o reinspección).
 ESTADOS_INSPECCIONABLES = (EST_PRUEBAS, EST_RETENCION)
+
+# --- Autorizaciones y cierre de turno ---------------------------------------------
+# Quién puede hacer qué (el documento habla de Líder y Supervisor; con los 3 roles actuales:
+#   Líder de línea = Inspector, Supervisor = Gerente).
+ROLES_LIDER = (ROL_INSPECTOR, ROL_GERENTE)     # cierran el turno y solicitan correcciones; mandan una prueba fallida a Scrap
+ROLES_SUPERVISOR = (ROL_GERENTE,)              # autorizan Retención, Scrap y correcciones de cierres
+DISPOSICIONES_AUTORIZADAS = (EST_RETENCION, EST_SCRAP)   # requieren validación de un supervisor
+# Objetivo de producción de UN turno en UNA línea (piezas). Regla de negocio ajustable: define el "objetivo"
+# del avance de Ensamble y del reporte de cierre.
+OBJETIVO_TURNO_LINEA = 60

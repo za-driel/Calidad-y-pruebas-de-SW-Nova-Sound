@@ -29,7 +29,66 @@ def autenticar(email, password):
     return u
 
 
+def hay_usuarios():
+    return bool(db.scalar("SELECT COUNT(*) FROM Usuario"))
+
+
+def por_id(id_usuario):
+    return db.query_one(_SQL_USUARIO + " WHERE u.id = ?", (config.ROL_OPERADOR, id_usuario))
+
+
+def _validar_alta(nombre, email, password):
+    nombre = (nombre or "").strip()
+    email = (email or "").strip().lower()
+    password = password or ""
+    if not nombre or len(nombre) > 255:
+        raise ErrorNegocio("Escribe el nombre o ID de operador.")
+    if not _RE_EMAIL.match(email) or len(email) > 255:
+        raise ErrorNegocio("El correo no es válido.")
+    _validar_password(password)
+    if db.scalar("SELECT COUNT(*) FROM Usuario WHERE Usuario = ?", (email,)):
+        raise ErrorNegocio("Ya existe una cuenta con ese correo.", 409)
+    return nombre, email, password
+
+
+def _validar_password(password):
+    if len(password or "") < 8:
+        raise ErrorNegocio("La contraseña debe tener al menos 8 caracteres.")
+    if len(password) > 128:
+        raise ErrorNegocio("La contraseña es demasiado larga (máximo 128).")
+
+
+def crear(datos, id_admin):
+    """Alta de usuario hecha por un Gerente (el rol de quien llama se valida en la ruta)."""
+    nombre, email, password = _validar_alta(datos.get("nombre"), datos.get("email"), datos.get("password"))
+    rol = config.NIVELES.get(_a_int(datos.get("nivel")))
+    if not rol:
+        raise ErrorNegocio("Nivel de permisos no válido.")
+    with db.transaction():
+        id_rol = db.scalar("SELECT id FROM Rol WHERE Rol = ?", (rol,))
+        if id_rol is None:
+            raise ErrorNegocio("Falta el catálogo de roles. Ejecuta sql/02_seed.sql.", 500)
+        uid = db.insert("Usuario", "id", {"Usuario": email, "Contrasena": generate_password_hash(password), "Nombre": nombre})
+        db.insert("UsuarioRol", "id", {"idRol": id_rol, "idUsuario": uid})
+        auditar("Usuario", uid, "Alta de usuario", id_admin, f"Alta de {email} desde Configuración", "", rol, "Seguridad")
+    return por_id(uid)
+
+
+def cambiar_password(id_usuario, password, id_admin):
+    """Restablece la contraseña de un usuario. La contraseña nunca se guarda en la auditoría."""
+    _validar_password(password)
+    if not por_id(id_usuario):
+        raise ErrorNegocio("El usuario no existe.", 404)
+    with db.transaction():
+        db.execute("UPDATE Usuario SET Contrasena = ? WHERE id = ?", (generate_password_hash(password), id_usuario))
+        auditar("Usuario", id_usuario, "Cambio de contraseña", id_admin, "Restablecida desde Configuración", "", "(oculta)", "Seguridad")
+    return {"id": id_usuario}
+
+
 def registrar(nombre, email, password):
+    """Registro público: solo para crear al primer Gerente cuando la BD aún no tiene usuarios."""
+    if hay_usuarios():
+        raise ErrorNegocio("El registro está cerrado. Pide a un Gerente que te dé de alta.", 403)
     nombre = (nombre or "").strip()
     email = (email or "").strip().lower()
     password = password or ""
@@ -44,8 +103,9 @@ def registrar(nombre, email, password):
 
     with db.transaction():
         # El primer usuario del sistema es Gerente (puede asignar roles a los demás).
-        hay_usuarios = db.scalar("SELECT COUNT(*) FROM Usuario WITH (UPDLOCK, HOLDLOCK)")
-        rol = config.ROL_OPERADOR if hay_usuarios else config.ROL_GERENTE
+        if db.scalar("SELECT COUNT(*) FROM Usuario WITH (UPDLOCK, HOLDLOCK)"):
+            raise ErrorNegocio("El registro está cerrado. Pide a un Gerente que te dé de alta.", 403)
+        rol = config.ROL_GERENTE
         id_rol = db.scalar("SELECT id FROM Rol WHERE Rol = ?", (rol,))
         if id_rol is None:
             raise ErrorNegocio("Falta el catálogo de roles. Ejecuta sql/02_seed.sql.", 500)

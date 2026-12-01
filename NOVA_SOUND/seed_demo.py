@@ -1,6 +1,7 @@
 """Datos iniciales y de demostración de NOVA SOUND.
 
-    python seed_demo.py                 -> crea el usuario Administrador y ~100 piezas demo
+    python seed_demo.py                 -> crea el usuario Administrador y datos demo con ≥50 registros por tabla de movimiento
+    python seed_demo.py --ligero        -> solo 8 pedidos / ~100 piezas (carga rápida)
     python seed_demo.py --solo-admin    -> solo el usuario Administrador
     python seed_demo.py --forzar        -> repite la carga demo aunque ya exista / restablece la clave del Administrador
 
@@ -20,7 +21,7 @@ from werkzeug.security import generate_password_hash
 
 import config
 import db
-from services import calidad, embarque, empaque, ensamble, pruebas, produccion
+from services import calidad, cierre, embarque, empaque, ensamble, pruebas, produccion
 from services import comun
 
 ADMIN_USUARIO = "administrador"
@@ -44,7 +45,7 @@ PEDIDOS = [
     dict(cliente="Walmart de México", dias=9, linea="L-01", etapa="entregada", prueba_falla=3,
          items=[("NS-PRO", "Azul", 14), ("NS-MINI", "Negro", 10)],
          calidad={"reliberada": 2, "scrap": 1}),
-    dict(cliente="Costco Wholesale", dias=8, linea="L-02", etapa="enviada", prueba_falla=2,
+    dict(cliente="Costco Wholesale", dias=8, linea="L-02", etapa="enviada", prueba_falla=2, prueba_scrap=1,
          items=[("NS-SPORT", "Rojo", 12), ("NS-MAX", "Negro", 8)],
          calidad={"reliberada": 1, "retrabajo": 1}),
     dict(cliente="Best Buy", dias=6, linea="L-01", etapa="empacada", prueba_falla=1,
@@ -61,6 +62,67 @@ PEDIDOS = [
     dict(cliente="Elektra", dias=0, linea="L-02", etapa="sin_produccion", producir=0,
          items=[("NS-SPORT", "Negro", 10)], calidad={}),
 ]
+
+
+# --- Volumen: ≥50 registros en las tablas de movimiento (RF-D09) -----------------------------------
+_NOMBRES = ["Alejandro", "Beatriz", "Cristian", "Daniela", "Eduardo", "Fernanda", "Gabriel", "Hilda", "Iván", "Julia",
+            "Kevin", "Laura", "Mario", "Nadia", "Óscar", "Patricia", "Raúl", "Silvia", "Tomás", "Valeria",
+            "Walter", "Ximena", "Yahir", "Zoe", "Andrés"]
+_APELLIDOS = ["García", "López", "Martínez", "Hernández", "González", "Pérez", "Sánchez", "Ramírez", "Flores", "Gómez",
+              "Díaz", "Reyes", "Cruz", "Morales", "Ortiz", "Gutiérrez", "Chávez", "Ruiz", "Vargas", "Aguilar"]
+_CLIENTES = ["Soriana", "Chedraui", "Sam's Club", "Home Depot México", "Office Depot", "Sears", "Palacio de Hierro",
+             "Sanborns", "Suburbia", "Elektra Plus", "Mercado Libre", "Linio", "Claro Shop", "Telcel", "AT&T México",
+             "Movistar", "Steren", "Cyberpuerta", "Intercam Tech", "Digitalife", "PC Online", "Ddtech", "Compumundo",
+             "La Comer", "Fresko", "Bodega Aurrerá", "Casa Ley", "Grupo Modelo", "Grupo Bimbo", "FEMSA Comercio",
+             "Oxxo Gas", "Grupo Lala", "Cemex", "Grupo Alfa", "Nemak", "Ternium", "Gruma", "Banorte Tech", "BBVA México",
+             "Grupo Salinas", "Sky México", "Izzi", "Totalplay", "Megacable", "Vix", "Blim TV", "Cinépolis", "Cinemex",
+             "Six Flags México", "Liverpool Pro", "Walmart Express", "Costco Business", "Best Buy Pro", "Radio Shack MX",
+             "Tienda Nova", "Audio Centro", "Sonido Saltillo", "Distribuidora Norte", "Comercial del Bajío",
+             "Grupo Pacífico", "Importadora Regia", "Electrónica Monterrey", "Mayorista Coahuila", "Tecno Plaza"]
+_COLORES = ["Azul", "Negro", "Rojo", "Blanco", "Gris", "Verde"]
+_MODELOS = ["NS-PRO", "NS-MINI", "NS-SPORT", "NS-MAX"]
+# (etapa, cuántos pedidos): suficientes envíos y cajas para pasar de 50 en cada tabla
+_ETAPAS_VOLUMEN = [("entregada", 26), ("enviada", 14), ("empacada", 12), ("empacada_abierta", 4),
+                   ("aprobada", 6), ("pruebas", 5), ("ensamblada", 3), ("sin_produccion", 2)]
+_CALIDAD_VOLUMEN = [{}, {"reliberada": 1}, {"retencion": 1}, {"retrabajo": 1}, {"reliberada": 1, "retencion": 1}, {"scrap": 1}]
+
+
+def _usuarios_volumen():
+    out, k = [], 0
+    for i in range(45):                 # 45 usuarios extra → ≥50 en total
+        nombre = f"{_NOMBRES[i % len(_NOMBRES)]} {_APELLIDOS[(i * 3) % len(_APELLIDOS)]}"
+        correo = f"{_NOMBRES[i % len(_NOMBRES)]}.{_APELLIDOS[(i * 3) % len(_APELLIDOS)]}{i}@novasound.mx".lower()
+        for a, b in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n")):
+            correo = correo.replace(a, b)
+        rol = config.ROL_INSPECTOR if i % 5 == 0 else config.ROL_GERENTE if i % 19 == 0 else config.ROL_OPERADOR
+        out.append((nombre, correo, rol))
+        k += 1
+    return out
+
+
+def _pedidos_volumen(rnd):
+    etapas = [e for e, n in _ETAPAS_VOLUMEN for _ in range(n)]
+    rnd.shuffle(etapas)
+    pedidos = []
+    for i, etapa in enumerate(etapas):
+        tardia = etapa in ("entregada", "enviada", "empacada")
+        dias = (3 + (i * 11) % 29) if (tardia or i % 3) else rnd.randint(0, 3)     # reparte la producción en ~30 días
+        items = [(rnd.choice(_MODELOS), rnd.choice(_COLORES), rnd.randint(8, 14))]
+        plan = dict(cliente=_CLIENTES[i % len(_CLIENTES)], dias=dias, linea=f"L-0{1 + i % 3}", etapa=etapa,
+                    prueba_falla=rnd.choice([0, 1, 1, 2]), items=items,
+                    calidad=rnd.choice(_CALIDAD_VOLUMEN) if etapa not in ("ensamblada", "sin_produccion") else {})
+        if i % 9 == 4 and etapa not in ("ensamblada", "sin_produccion", "pruebas"):
+            plan["prueba_scrap"] = 1
+        if etapa == "ensamblada":
+            plan["producir"] = rnd.randint(2, 6)
+        if etapa == "sin_produccion":
+            plan["producir"] = 0
+        if etapa == "pruebas":
+            plan["probar"] = rnd.randint(3, 6)
+        if etapa == "aprobada":
+            plan["inspeccionar"] = rnd.randint(4, len(items) and items[0][2])
+        pedidos.append(plan)
+    return pedidos
 
 
 # --------------------------------------------------------------------------- reloj simulado
@@ -86,7 +148,7 @@ def _crear_clase_datetime():
 @contextmanager
 def reloj_simulado():
     falso = _crear_clase_datetime()
-    modulos = (comun, produccion, ensamble, pruebas, calidad, empaque, embarque)
+    modulos = (comun, produccion, ensamble, pruebas, calidad, empaque, embarque, cierre)
     originales = [(m, m.datetime) for m in modulos]
     for m in modulos:
         m.datetime = falso
@@ -129,9 +191,9 @@ def asegurar_admin(forzar=False):
     return {"id": uid, "nombre": ADMIN_NOMBRE, "rol": config.ROL_GERENTE}, msg
 
 
-def _crear_usuarios_demo():
+def _crear_usuarios_demo(volumen=False):
     resultado = {config.ROL_OPERADOR: [], config.ROL_INSPECTOR: [], config.ROL_GERENTE: []}
-    for nombre, correo, rol in USUARIOS_DEMO:
+    for nombre, correo, rol in USUARIOS_DEMO + (_usuarios_volumen() if volumen else []):
         fila = db.query_one("SELECT id FROM Usuario WHERE Usuario = ?", (correo,))
         with db.transaction():
             if fila is None:
@@ -159,20 +221,24 @@ def _controles(**malos):
     return {c: ("No conforme" if c in malos else "Conforme") for c, _e, _d in config.CONTROLES_CALIDAD}
 
 
-def poblar_demo(semilla=2026):
-    """Genera ~100 piezas con su historia completa. Devuelve un resumen {concepto: cantidad}."""
+def poblar_demo(semilla=2026, volumen=True):
+    """Genera la historia completa de piezas con los servicios reales. Devuelve un resumen {concepto: cantidad}.
+
+    volumen=True  → ~80 pedidos, ~50 usuarios y 50+ clientes, cajas, envíos y cierres (≥50 por tabla de movimiento).
+    volumen=False → solo los 8 pedidos de ejemplo (~100 piezas)."""
     rnd = random.Random(semilla)
-    usuarios = _crear_usuarios_demo()
+    usuarios = _crear_usuarios_demo(volumen)
+    plan_total = PEDIDOS + (_pedidos_volumen(rnd) if volumen else [])
     gerente = usuarios[config.ROL_GERENTE][0]
     operadores, inspectores = usuarios[config.ROL_OPERADOR], usuarios[config.ROL_INSPECTOR]
     lineas_id = {l["NombreLinea"]: l["idLinea"] for l in db.query("SELECT idLinea, NombreLinea FROM Linea")}
-    guias = iter(f"EST{rnd.randint(100000, 999999)}MX" for _ in range(50))
-    resumen = {"pedidos": 0, "piezas": 0}
+    guias = iter(f"EST{rnd.randint(100000, 999999)}MX" for _ in range(500))
+    resumen = {"pedidos": 0, "piezas": 0, "cierres": 0}
 
     with reloj_simulado():
         # 1) Pedidos y órdenes, y 2) producción de ensamble (dos registros por orden, turnos distintos)
         piezas_por_pedido = []
-        for plan in PEDIDOS:
+        for plan in plan_total:
             _en(plan["dias"], 8, rnd.randint(0, 30))
             futura = (datetime.now() + timedelta(days=12)).strftime("%Y-%m-%d")
             ped = produccion.crear_pedido(
@@ -199,17 +265,22 @@ def poblar_demo(semilla=2026):
             piezas_por_pedido.append(piezas)
 
         # 3) Pruebas funcionales, 4) Calidad Final, 5) Empaque, 6) Embarque
-        for plan, piezas in zip(PEDIDOS, piezas_por_pedido):
+        for plan, piezas in zip(plan_total, piezas_por_pedido):
             if not piezas or plan["etapa"] in ("ensamblada", "sin_produccion"):
                 continue
             dias = plan["dias"]
             a_probar = piezas[: plan.get("probar", len(piezas))]
             fallan = a_probar[: plan.get("prueba_falla", 0)]
+            a_scrap = a_probar[len(a_probar) - plan.get("prueba_scrap", 0):] if plan.get("prueba_scrap") else []
 
             for i, p in enumerate(a_probar):
                 insp = rnd.choice(inspectores + operadores)
                 _en(dias, 11, 10 + i)
-                if p in fallan:
+                if p in a_scrap:         # falla la prueba y se descarta (Scrap autorizado por un supervisor)
+                    pruebas.registrar({"serie": p["serie"], "encendido": False, "audio": True, "carga": True, "bluetooth": True,
+                                       "destino": config.EST_SCRAP, "observaciones": "Placa sin respuesta; no se puede reparar",
+                                       "clave": ADMIN_CLAVE}, insp)
+                elif p in fallan:
                     pruebas.registrar({"serie": p["serie"], "encendido": True, "audio": False, "carga": True, "bluetooth": True}, insp)
                     _en(dias, 13, 10 + i)
                     pruebas.registrar({"serie": p["serie"], "encendido": True, "audio": True, "carga": True, "bluetooth": True}, insp)
@@ -218,6 +289,9 @@ def poblar_demo(semilla=2026):
                 else:
                     pruebas.registrar({"serie": p["serie"], "encendido": True, "audio": True, "carga": True, "bluetooth": True}, insp)
 
+            if a_scrap:
+                series_scrap = {p["serie"] for p in a_scrap}
+                piezas = [p for p in piezas if p["serie"] not in series_scrap]
             if plan["etapa"] == "pruebas":
                 continue
 
@@ -239,6 +313,7 @@ def poblar_demo(semilla=2026):
                                               "observaciones": "Hallazgo en inspección final"}, inspector)
                 t, causa, grav, est, desc = _HALLAZGOS[tipo]
                 calidad.registrar_disposicion({"serie": p["serie"], "disposicion": _DISPOSICION[tipo], "motivo": desc,
+                                               "clave": ADMIN_CLAVE,
                                                "hallazgos": [{"tipo": t, "causa": causa, "gravedad": grav, "estatus": est,
                                                               "descripcion": desc}]}, inspector)
                 if tipo == "reliberada":
@@ -250,7 +325,8 @@ def poblar_demo(semilla=2026):
                 continue
 
             # Empaque: una caja por modelo y por cada 8 unidades; la última puede quedar abierta.
-            packer = rnd.choice(operadores)
+            libres = [o for o in operadores if empaque.caja_activa(o["id"]) is None]     # un empacador no puede tener dos cajas abiertas
+            packer = rnd.choice(libres or operadores)
             dia_emp = max(0, dias - 2)
             cajas_cerradas, minuto = [], 0
             for modelo in dict.fromkeys(p["modelo"] for p in sanas):
@@ -272,23 +348,77 @@ def poblar_demo(semilla=2026):
                 continue                      # cajas cerradas en almacén, sin embarque todavía
             if plan["etapa"] == "empacada":
                 _en(max(0, dias - 3), 12, 0)
-                embarque.crear_envio({"cajas": cajas_cerradas}, gerente)      # envío pendiente de salida
+                embarque.crear_envio({"cliente": _cliente_de_caja(cajas_cerradas[0]), "cajas": cajas_cerradas}, gerente)   # envío pendiente
                 continue
 
             # Embarque
             _en(max(0, dias - 3), 12, 0)
-            envio = embarque.crear_envio({"cajas": cajas_cerradas}, gerente)
+            envio = embarque.crear_envio({"cliente": _cliente_de_caja(cajas_cerradas[0]), "cajas": cajas_cerradas}, gerente)
             _en(max(0, dias - 3), 16, 30)
             embarque.cambiar_estado(envio["idEnvio"], {"estado": config.ENVIO_ENVIADO, "guia": next(guias)}, gerente)
             if plan["etapa"] == "entregada":
                 _en(max(0, dias - 6), 11, 0)
                 embarque.cambiar_estado(envio["idEnvio"], {"estado": config.ENVIO_ENTREGADO}, gerente)
+
+        resumen["cierres"] = _cierres_demo(inspectores[0], gerente, masivo=volumen)
     return resumen
+
+
+def _cierres_demo(lider, supervisor, masivo=False):
+    """Cierra los turnos de hace 2 días o más (los más recientes se dejan abiertos para probar el cierre) y deja
+    tres correcciones de ejemplo: una autorizada, una rechazada y una pendiente."""
+    _Reloj.ahora = datetime.now() - timedelta(minutes=1)      # el reloj simulado se queda en la última fecha sembrada
+    hoy = _Reloj.ahora.date()
+    cerrados = []
+    for p in sorted(cierre.pendientes_de_cierre(_Reloj.ahora), key=lambda x: x["fecha"]):
+        dias = (hoy - p["fecha"]).days
+        if dias < 2 or not p["terminado"]:
+            continue
+        turno = next(t for t in comun.turnos() if t["idTurno"] == p["idTurno"])
+        _Reloj.ahora = datetime.combine(p["fecha"], turno["HorarioFin"]) + timedelta(minutes=5)   # al terminar el turno
+        r = cierre.cerrar({"fecha": p["fecha"].isoformat(), "idTurno": p["idTurno"],
+                           "observaciones": "Cierre demo: sin paros relevantes."}, lider, ahora=_Reloj.ahora)
+        cerrados.append((r["idReporte"], dias))
+    if cerrados:
+        _en(max(0, cerrados[0][1] - 1), 9, 0)
+        s1 = cierre.solicitar_correccion(cerrados[0][0], {"campo": "empacadas", "valor": "0",
+                                         "motivo": "Se contaron cajas de otro turno"}, lider, ahora=_Reloj.ahora)
+        _en(max(0, cerrados[0][1] - 1), 10, 0)
+        cierre.resolver(s1["idSolicitud"], {"aprobar": True}, supervisor, ahora=_Reloj.ahora)
+    if len(cerrados) > 1:
+        _en(max(0, cerrados[1][1] - 1), 9, 30)
+        s2 = cierre.solicitar_correccion(cerrados[1][0], {"campo": "scrap", "valor": "5", "motivo": "Captura equivocada"},
+                                         lider, ahora=_Reloj.ahora)
+        _en(max(0, cerrados[1][1] - 1), 11, 0)
+        cierre.resolver(s2["idSolicitud"], {"aprobar": False, "comentario": "Scrap coincide con Calidad; sin cambio"},
+                        supervisor, ahora=_Reloj.ahora)
+    if len(cerrados) > 2:
+        _en(0, 7, 0)
+        cierre.solicitar_correccion(cerrados[-1][0], {"campo": "observaciones", "valor": "Paro de 20 min por falta de material",
+                                    "motivo": "Se omitió el paro en el reporte"}, lider, ahora=_Reloj.ahora)
+    if masivo:      # una corrección resuelta por cada cierre restante (SolicitudCorreccion y auditoriaCierre ≥50)
+        for n, (id_reporte, dias) in enumerate(cerrados[3:-1]):
+            _en(max(0, dias - 1), 9, n % 50)
+            sol = cierre.solicitar_correccion(id_reporte, {"campo": "observaciones", "valor": f"Cierre revisado #{n + 1}: sin novedades.",
+                                              "motivo": "Se completó la nota del turno"}, lider, ahora=_Reloj.ahora)
+            _en(max(0, dias - 1), 10, n % 50)
+            if n % 15 == 14:
+                cierre.resolver(sol["idSolicitud"], {"aprobar": False, "comentario": "La nota original es suficiente"},
+                                supervisor, ahora=_Reloj.ahora)
+            else:
+                cierre.resolver(sol["idSolicitud"], {"aprobar": True}, supervisor, ahora=_Reloj.ahora)
+    return len(cerrados)
+
+
+def _cliente_de_caja(id_caja):
+    return db.scalar("SELECT pe.ClienteID FROM Pieza p JOIN DetallePedido d ON d.idDetalle = p.idDetalle "
+                     "JOIN Pedido pe ON pe.idPedido = d.idPedido WHERE p.idCajaAlmacen = ?", (id_caja,))
 
 
 def contar():
     tablas = ["Usuario", "Pedido", "OrdenProduccion", "Produccion", "Pieza", "PruebaFuncional", "InspeccionCalidad",
-              "HallazgoCalidad", "cajasAlmacen", "Envio", "DisposicionPieza"]
+              "Cliente", "DetallePedido", "Ensamble", "DetalleDefecto", "HallazgoCalidad", "cajasAlmacen", "Embarque",
+              "Envio", "DisposicionPieza", "ProduccionTurno", "ReporteTurno", "SolicitudCorreccion", "auditoriaCierre"]
     out = {t: db.scalar(f"SELECT COUNT(*) FROM {t}") for t in tablas}
     out["Auditoría"] = db.scalar("SELECT COUNT(*) FROM Auditoria") if _existe("Auditoria") else None
     return out
@@ -303,7 +433,7 @@ def _existe(tabla):
 
 
 def main(argv):
-    solo_admin, forzar = "--solo-admin" in argv, "--forzar" in argv
+    solo_admin, forzar, ligero = "--solo-admin" in argv, "--forzar" in argv, "--ligero" in argv
     from app import app
 
     with app.app_context():
@@ -318,7 +448,7 @@ def main(argv):
                 print("• Los datos demo ya estaban cargados. Usa --forzar para añadir otra tanda.")
                 return 0
             print("• Generando datos demo (puede tardar unos segundos)...")
-            r = poblar_demo()
+            r = poblar_demo(volumen=not ligero)
             print(f"✔ Listo: {r['pedidos']} pedidos y {r['piezas']} piezas con su historia completa.")
             print("   Usuarios demo (contraseña Demo1234):")
             for nombre, correo, rol in USUARIOS_DEMO:
